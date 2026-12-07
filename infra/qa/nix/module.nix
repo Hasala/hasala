@@ -2,6 +2,7 @@ self:
 {
   config,
   lib,
+  options,
   pkgs,
   ...
 }:
@@ -1389,7 +1390,11 @@ in
         bumpGeneration
       ];
       security.pki.caCertificateBlacklist = cfg.hardening.distrustedCARoots;
-      services.journald.extraConfig = lib.mkDefault "SystemMaxUse=1G";
+      services.journald =
+        if options.services.journald ? settings then
+          { settings.Journal.SystemMaxUse = lib.mkDefault "1G"; }
+        else
+          { extraConfig = lib.mkDefault "SystemMaxUse=1G"; };
 
       systemd.services.hasala-postgresql = {
         description = "Hasala PostgreSQL ${pgMajor} (own cluster, unix socket only)";

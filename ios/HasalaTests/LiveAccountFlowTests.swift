@@ -890,6 +890,9 @@ nonisolated final class MiniHasalad: Transport, @unchecked Sendable {
     var accountUnavailable = false
     var phraseViews = 0
     var keysUnavailable = false
+    var signupMode: String?
+    var signupFull = false
+    var signupsBegun: [String] = []
   }
 
   private let lock = NSLock()
@@ -928,6 +931,15 @@ nonisolated final class MiniHasalad: Transport, @unchecked Sendable {
   }
   var mailboxLinkAsks: Int { state.withLock { $0.mailboxLinkAsks } }
   var phraseViews: Int { state.withLock { $0.phraseViews } }
+  var signupMode: String? {
+    get { state.withLock { $0.signupMode } }
+    set { state.withLock { $0.signupMode = newValue } }
+  }
+  var signupFull: Bool {
+    get { state.withLock { $0.signupFull } }
+    set { state.withLock { $0.signupFull = newValue } }
+  }
+  var invitesSent: [String] { state.withLock { $0.signupsBegun } }
   var keysUnavailable: Bool {
     get { state.withLock { $0.keysUnavailable } }
     set { state.withLock { $0.keysUnavailable = newValue } }
@@ -989,11 +1001,18 @@ nonisolated final class MiniHasalad: Transport, @unchecked Sendable {
 
   private func handle(_ s: inout State, _ route: String, _ b: [String: Any], _ bearer: String?) -> APIResponse {
     switch route {
-    case "GET /api/v1/meta": return ok(["log_generation": 1, "min_ios_build": 0])
+    case "GET /api/v1/meta":
+      var meta: [String: Any] = ["log_generation": 1, "min_ios_build": 0]
+      if let mode = s.signupMode { meta["signup"] = mode }
+      return ok(meta)
     case "POST /api/v1/auth/signup/begin":
-      guard (b["invite_code"] as? String) == s.invite, let email = b["email"] as? String else {
+      let sent = b["invite_code"] as? String
+      s.signupsBegun.append(sent ?? "<none>")
+      let open = sent == "" && s.signupMode == "open"
+      guard sent == s.invite || open, let email = b["email"] as? String else {
         return error(403, "not_invited")
       }
+      if open, s.signupFull { return error(403, "signup_full") }
       let id = token(), n = bytes(32), user = UUID().uuidString.lowercased()
       s.signups[id] = (user, email, b["display_name"] as? String ?? "", n, "123456")
       s.lastCode = "123456"

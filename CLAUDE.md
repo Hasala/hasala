@@ -736,6 +736,10 @@ console of spec 07. It is minimal: waitlist approval, invites, the email
 log and the banks. That is the accepted scope for the beta
 (`docs/decisions/console-scope.md`).
 
+`HASALA_SIGNUP` (Nix: `services.hasala.signup`) is `invite` or `open`, and
+`HASALA_SIGNUP_MAX_ACCOUNTS` (Nix: `services.hasala.signupMaxAccounts`) is the
+account limit of `open` mode. Refer to "Sign-up mode" in "Decisions".
+
 `HASALA_MIN_IOS_BUILD` (Nix: `services.hasala.minIosBuild`) is the oldest iOS
 build that hasalad serves: the `CFBundleVersion` with the dot removed
 (`261029.11530` is `26102911530`). `0` serves every build. `/meta` reports it,
@@ -1133,6 +1137,16 @@ the approval of the owner for that deployment.
 - **Auth**: passkeys (RP ID `hasala.app`) and a 12-word recovery phrase;
   invite codes; a WebAuthn step-up for each operation that changes auth,
   keys or mailboxes.
+- **Sign-up mode (2026-12-10; proposed, the owner confirms in review)**:
+  `HASALA_SIGNUP` (Nix `services.hasala.signup`) is `invite` (the default,
+  each account needs an invite code) or `open` (no code is needed; a code that
+  is sent is still checked and redeemed, so review invites still work).
+  `open` stops a sign-up with no code at `HASALA_SIGNUP_MAX_ACCOUNTS`
+  accounts (default 100), with HTTP 403 `signup_full`; the count and the
+  insert hold a transaction lock. `/api/v1/meta` reports `"signup"`. The app
+  skips the code step in `open` mode, offers **I have an invite code**, and
+  shows the invite flow when it cannot read the mode. Refer to
+  `docs/decisions/signup-mode.md`.
 - **Recovery phrase (2026-10-15, amended 2026-10-22)**: no word check. The
   invariant is "nothing is published before the words were shown to the
   person". A passkey signup with PRF and a synced passkey may publish first

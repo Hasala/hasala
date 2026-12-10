@@ -701,3 +701,43 @@ func TestSettleLogGenerationRefusesWhatItCannotRead(t *testing.T) {
 		t.Error("an empty database identity was accepted")
 	}
 }
+
+func TestSignupSettings(t *testing.T) {
+	c := mustLoad(t, env{})
+	if c.Auth.Signup != SignupInvite || c.Auth.SignupMaxAccounts != 100 {
+		t.Fatalf("signup defaults = %q, %d", c.Auth.Signup, c.Auth.SignupMaxAccounts)
+	}
+	c = mustLoad(t, env{"HASALA_SIGNUP": "open", "HASALA_SIGNUP_MAX_ACCOUNTS": "7"})
+	if c.Auth.Signup != SignupOpen || c.Auth.SignupMaxAccounts != 7 {
+		t.Fatalf("signup env = %q, %d", c.Auth.Signup, c.Auth.SignupMaxAccounts)
+	}
+	c = mustLoad(t, env{"HASALA_SIGNUP": "invite", "HASALA_SIGNUP_MAX_ACCOUNTS": "1"})
+	if c.Auth.Signup != SignupInvite || c.Auth.SignupMaxAccounts != 1 {
+		t.Fatalf("signup env = %q, %d", c.Auth.Signup, c.Auth.SignupMaxAccounts)
+	}
+	wantErr(t, env{"HASALA_SIGNUP": "Open"}, "auth.signup")
+	wantErr(t, env{"HASALA_SIGNUP": "anyone"}, "HASALA_SIGNUP")
+	wantErr(t, env{"HASALA_SIGNUP_MAX_ACCOUNTS": "0"}, "signup_max_accounts")
+	wantErr(t, env{"HASALA_SIGNUP_MAX_ACCOUNTS": "-3"}, "signup_max_accounts")
+	wantErr(t, env{"HASALA_SIGNUP_MAX_ACCOUNTS": "many"}, "not an integer")
+
+	p := filepath.Join(t.TempDir(), "signup.toml")
+	if err := os.WriteFile(p, []byte("[auth]\nsignup = \"open\"\nsignup_max_accounts = 12\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := LoadEnv(p, env{}.lookup, nil)
+	if err != nil || c.Auth.Signup != SignupOpen || c.Auth.SignupMaxAccounts != 12 {
+		t.Fatalf("toml signup = %+v, %v", c.Auth, err)
+	}
+	c, err = LoadEnv(p, env{"HASALA_SIGNUP": "invite"}.lookup, nil)
+	if err != nil || c.Auth.Signup != SignupInvite {
+		t.Fatalf("env does not override toml: %+v, %v", c.Auth, err)
+	}
+	bad := filepath.Join(t.TempDir(), "bad.toml")
+	if err := os.WriteFile(bad, []byte("[auth]\nsignup = \"closed\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadEnv(bad, env{}.lookup, nil); err == nil || !strings.Contains(err.Error(), "auth.signup") {
+		t.Fatalf("toml signup closed accepted: %v", err)
+	}
+}

@@ -5,6 +5,7 @@ enum AuthFailure: Error, Equatable, Sendable {
   case unsupported
   case noCredential
   case notInvited
+  case signupFull
   case badName
   case badEmail
   case orphanedPasskey
@@ -29,6 +30,7 @@ enum AuthFailure: Error, Equatable, Sendable {
   case noAccountForPhrase
   case badPhrase(String)
   case signupExpired
+  case signupExpiredNoInvite
   case signupExpiredPhrase
   case approvalExpired
   case noPasscode
@@ -44,6 +46,7 @@ enum AuthFailure: Error, Equatable, Sendable {
       "Couldn't make a passkey. Turn on a passcode and iCloud Keychain, or use a password."
     case .noCredential: "No Hasala passkey on this iPhone."
     case .notInvited: "We couldn't find that invite. Check each character against your email."
+    case .signupFull: "\(Self.signupFullTitle). \(Self.signupFullDetail)"
     case .badName: "Use 1 to 64 letters. Spaces, hyphens, apostrophes and periods are fine."
     case .badEmail: "Can't use this address yet. Try another."
     case .orphanedPasskey:
@@ -74,6 +77,7 @@ enum AuthFailure: Error, Equatable, Sendable {
       "No active account matches these words. Frozen? Unfreeze it on a signed-in iPhone, or contact us."
     case .badPhrase(let text): text
     case .signupExpired: "Time ran out, so we started again. Your invite still works."
+    case .signupExpiredNoInvite: "Time ran out, so we started again."
     case .signupExpiredPhrase:
       "Time ran out, so we started again with 12 new words. Cross out the old ones."
     case .approvalExpired: "No answer from your other iPhone. Try again, or use your 12 words."
@@ -87,4 +91,7 @@ enum AuthFailure: Error, Equatable, Sendable {
       "Set an iPhone passcode to use Hasala. It protects your data and confirms it's you."
     }
   }
+
+  static let signupFullTitle = "Hasala's beta is full right now"
+  static let signupFullDetail = "Join the waitlist at hasala.app, and we'll email you when there's room."
 }

@@ -143,6 +143,68 @@ final class JoinUITests: XCTestCase {
   }
 
   @MainActor
+  func testOpenSignupSkipsTheInviteCode() throws {
+    let app = launch(scenario: "newUser", arguments: [Self.signup, "open", Self.noPRF])
+    tap(app, "stories.getStarted", timeout: 15)
+    XCTAssertTrue(el(app, "about.name").waitForExistence(timeout: uiWait), "open sign-up did not go to name and email")
+    XCTAssertFalse(el(app, "invite.field").exists)
+    XCTAssertTrue(el(app, "about.inviteCode").exists, "no way to use an invite code")
+    type(app, "about.name", "Maya Rahman")
+    type(app, "about.email", "maya@example.com")
+    attach(app, "About you · open sign-up")
+    try audit(app)
+    tap(app, "about.continue")
+    type(app, "code.field", "123456")
+    tap(app, "method.continue")
+    XCTAssertTrue(el(app, "phrase.start").waitForExistence(timeout: uiWait))
+  }
+
+  @MainActor
+  func testOpenSignupStillTakesAnInviteCode() throws {
+    let app = launch(scenario: "newUser", arguments: [Self.signup, "open"])
+    tap(app, "stories.getStarted", timeout: 15)
+    tap(app, "about.inviteCode")
+    type(app, "invite.field", Self.invite)
+    XCTAssertFalse(el(app, "invite.waitlist").exists, "open sign-up still sends people to the waitlist")
+    attach(app, "Invite code · open sign-up")
+    try audit(app)
+    tap(app, "invite.continue")
+    XCTAssertTrue(el(app, "about.name").waitForExistence(timeout: uiWait))
+    XCTAssertFalse(el(app, "about.inviteCode").exists, "the code was asked for twice")
+    type(app, "about.name", "Maya Rahman")
+    type(app, "about.email", "maya@example.com")
+    tap(app, "about.continue")
+    XCTAssertTrue(el(app, "code.field").waitForExistence(timeout: uiWait))
+  }
+
+  @MainActor
+  func testAFullBetaSaysSoWithoutAnError() throws {
+    let app = launch(scenario: "newUser", arguments: [Self.signup, "full"])
+    tap(app, "stories.getStarted", timeout: 15)
+    type(app, "about.name", "Maya Rahman")
+    type(app, "about.email", "maya@example.com")
+    tap(app, "about.continue")
+    let full = el(app, "signup.full")
+    XCTAssertTrue(full.waitForExistence(timeout: uiWait), "the full beta was not explained")
+    XCTAssertTrue(full.label.contains("Hasala's beta is full right now"), full.label)
+    XCTAssertFalse(el(app, "account.failure").exists, "the full beta looks like an error")
+    XCTAssertFalse(el(app, "code.field").exists)
+    XCTAssertTrue(el(app, "about.name").exists, "the full beta left the sign-up screen")
+    attach(app, "About you · beta full")
+    try audit(app)
+  }
+
+  @MainActor
+  func testAFullBetaAtLargeText() throws {
+    let app = launch(scenario: "newUser", screen: "join.full",
+                     arguments: [Self.signup, "full", "-UIPreferredContentSizeCategoryName",
+                                 "UICTContentSizeCategoryAccessibilityL"])
+    XCTAssertTrue(el(app, "signup.full").waitForExistence(timeout: uiWait))
+    attach(app, "About you · beta full · large text")
+    try audit(app, atLargeText: true)
+  }
+
+  @MainActor
   func testStoriesWaitUnderAPushedScreen() throws {
     let app = launch(scenario: "newUser")
     let progress = el(app, "stories.progress")
@@ -417,6 +479,7 @@ final class JoinUITests: XCTestCase {
   }
 
   static let noPRF = "-HasalaPasskeyNoPRF"
+  static let signup = "-HasalaSignup"
   static let notSynced = "-HasalaPasskeyNotSynced"
 
   @MainActor

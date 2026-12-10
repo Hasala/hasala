@@ -533,11 +533,12 @@ public struct MetaResponse: Codable, Sendable, Hashable {
   public let outlook_lifecycle_url: String?
   public let log_generation: Int64?
   public let server_time: String?
+  public let signup: String?
 
   public init(
     rp_id: String? = nil, min_ios_build: Int? = nil, gmail_watch_topic: String? = nil,
     outlook_notification_url: String? = nil, outlook_lifecycle_url: String? = nil, log_generation: Int64? = nil,
-    server_time: String? = nil, op_version_ceiling: Int? = nil
+    server_time: String? = nil, op_version_ceiling: Int? = nil, signup: String? = nil
   ) {
     self.rp_id = rp_id
     self.min_ios_build = min_ios_build
@@ -547,6 +548,36 @@ public struct MetaResponse: Codable, Sendable, Hashable {
     self.outlook_lifecycle_url = outlook_lifecycle_url
     self.log_generation = log_generation
     self.server_time = server_time
+    self.signup = signup
+  }
+
+  enum CodingKeys: String, CodingKey {
+    case rp_id, min_ios_build, op_version_ceiling, gmail_watch_topic, outlook_notification_url, outlook_lifecycle_url,
+      log_generation, server_time, signup
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    rp_id = try c.decodeIfPresent(String.self, forKey: .rp_id)
+    min_ios_build = try c.decodeIfPresent(Int.self, forKey: .min_ios_build)
+    op_version_ceiling = try c.decodeIfPresent(Int.self, forKey: .op_version_ceiling)
+    gmail_watch_topic = try c.decodeIfPresent(String.self, forKey: .gmail_watch_topic)
+    outlook_notification_url = try c.decodeIfPresent(String.self, forKey: .outlook_notification_url)
+    outlook_lifecycle_url = try c.decodeIfPresent(String.self, forKey: .outlook_lifecycle_url)
+    log_generation = try c.decodeIfPresent(Int64.self, forKey: .log_generation)
+    server_time = try c.decodeIfPresent(String.self, forKey: .server_time)
+    signup = try? c.decodeIfPresent(String.self, forKey: .signup)
+  }
+
+  public var signupMode: SignupMode { SignupMode(wire: signup) }
+}
+
+public enum SignupMode: String, Sendable, Hashable {
+  case invite
+  case open
+
+  public init(wire: String?) {
+    self = wire == SignupMode.open.rawValue ? .open : .invite
   }
 }
 

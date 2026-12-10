@@ -874,7 +874,13 @@ struct FailureBanner: View {
   var failure: AuthFailure?
 
   var body: some View {
-    if let message = failure?.message {
+    if failure == .signupFull {
+      InfoCard(icon: .clock, hue: .sky, title: AuthFailure.signupFullTitle, detail: AuthFailure.signupFullDetail,
+               radius: HRadius.control)
+        .accessibilityIdentifier("signup.full")
+        .announcesError(failure?.message)
+        .hTransition(.rise)
+    } else if let message = failure?.message {
       HStack(alignment: .top, spacing: 10) {
         Image(systemName: "exclamationmark.circle.fill")
           .foregroundStyle(HColor.statusErrorForeground)

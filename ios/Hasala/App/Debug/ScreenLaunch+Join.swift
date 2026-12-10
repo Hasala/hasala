@@ -20,6 +20,20 @@
         signup.path = [.invite]
         signup.paste(InviteCode.group(inviteCode))
       },
+      Screen("join.aboutOpen", scenario: "newUser", drive: { graph in
+        (graph.session.account as? MockAccountService)?.mode = .open
+        await graph.onboarding.signup.getStarted()
+      }),
+      Screen("join.full", scenario: "newUser", drive: { graph in
+        let account = graph.session.account as? MockAccountService
+        account?.mode = .open
+        account?.full = true
+        let signup = graph.onboarding.signup
+        await signup.getStarted()
+        signup.displayName = "Maya Rahman"
+        signup.email = "maya@example.com"
+        await signup.submitAboutYou()
+      }),
       Screen("join.inviteNotFound", scenario: "newUser") { await signUp($0, to: .verifyEmail, invite: "ZZZZ") },
       Screen("join.inviteReady", scenario: "newUser", prepare: { $0.session.pendingInvite = inviteLink }),
       Screen("join.aboutTyped", scenario: "newUser") { await signUp($0, to: .aboutYou) },

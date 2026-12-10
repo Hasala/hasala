@@ -53,6 +53,34 @@ final class ReleaseSurfaceJoinTests: ReleaseSurfaceTestCase {
   }
 
   @MainActor
+  func testOpenSignupPromisesOnlyWhatWorks() throws {
+    let app = launchRelease("newUser", waitForHome: false, arguments: ["-HasalaSignup", "open"])
+    tap(app, "stories.getStarted", timeout: 15)
+    XCTAssertTrue(el(app, "about.name").waitForExistence(timeout: uiWait), "open sign-up asked for a code")
+    assertNoPlaceholders(app, "About you · open sign-up")
+    tap(app, "about.inviteCode")
+    XCTAssertTrue(el(app, "invite.field").waitForExistence(timeout: uiWait))
+    assertNoPlaceholders(app, "Invite code · open sign-up")
+    back(app)
+    type(app, "about.name", "Maya Rahman")
+    type(app, "about.email", "maya@example.com")
+    tap(app, "about.continue")
+    type(app, "code.field", "123456")
+    XCTAssertTrue(el(app, "method.password").waitForExistence(timeout: 10))
+    attach(app, "Release · open sign-up · How do you want to sign in")
+    try audit(app)
+  }
+
+  @MainActor
+  func testAFullBetaPromisesOnlyWhatWorks() throws {
+    let app = launchRelease("newUser", waitForHome: false, screen: "join.full")
+    XCTAssertTrue(el(app, "signup.full").waitForExistence(timeout: uiWait))
+    assertNoPlaceholders(app, "About you · beta full")
+    attach(app, "Release · beta full")
+    try audit(app)
+  }
+
+  @MainActor
   func testPasskeySignupAsksForTheWordsOnHome() throws {
     let app = launchRelease("newUser", waitForHome: false)
     tap(app, "stories.getStarted", timeout: 15)

@@ -6,8 +6,10 @@ class ReleaseSurfaceTestCase: XCTestCase {
   }
 
   @MainActor
-  func launchRelease(_ scenario: String = "maya", waitForHome: Bool = true, screen: String? = nil) -> XCUIApplication {
-    let app = launch(scenario: scenario, screen: screen, release: true)
+  func launchRelease(
+    _ scenario: String = "maya", waitForHome: Bool = true, screen: String? = nil, arguments: [String] = []
+  ) -> XCUIApplication {
+    let app = launch(scenario: scenario, screen: screen, release: true, arguments: arguments)
     if waitForHome {
       XCTAssertTrue(el(app, "home.hero.left").waitForExistence(timeout: 15), "Home did not appear")
     }

@@ -15,6 +15,16 @@ then the provider's "Read-only Gmail, on your iPhone." screen). Nothing else
 about a review account differs, and the flag has no other effect on the
 server.
 
+The server has two sign-up modes (`HASALA_SIGNUP`, Nix
+`services.hasala.signup`; `/api/v1/meta` reports it as `"signup"`). In
+`invite` mode each new account needs an invite code. In `open` mode **Get
+started** asks for no code, and the app shows **I have an invite code** for
+the people who have one. A review invite works in both modes, and it is the
+only way to make a review account: an account made with no code is an
+ordinary account and never offers **Use sample data**. Open mode also stops
+at `HASALA_SIGNUP_MAX_ACCOUNTS` accounts (default 100); a sign-up with an
+invite code is not stopped by that limit.
+
 Every command below runs on the QA host as the operator, through
 `sudo hasala-admin` (it runs `hasalad` in a sandbox as the runtime role and
 logs the mode, never the arguments). Values in angle brackets are
@@ -41,7 +51,7 @@ account rejects the build.
 
    ```sh
    curl -s <API>/api/v1/healthz        # {"status":"ok","db":"ok"}
-   curl -s <API>/api/v1/meta           # "rp_id" is the website's domain
+   curl -s <API>/api/v1/meta           # "rp_id" is the website's domain; "signup" is the mode
    ```
 
 2. Email reaches the review address. Queue a test email and wait for it to
@@ -83,7 +93,8 @@ step 3 uses it.
 
 ## 3. Create the demo account on the spare iPhone
 
-1. **Get started** → **Join with an invite** → type the code → **Continue**.
+1. **Get started** → in open mode, **I have an invite code** under "Create
+   your account" → type the code on "Enter your invite code" → **Continue**.
 2. Name `<DEMO_NAME>`, address `<REVIEW_ADDRESS>` → **Continue** → the email
    code arrives → type it.
 3. "How do you want to sign in?": **Use a password** → **Continue with a
@@ -140,7 +151,8 @@ from each screen. Write the failed run in the table too.
 Do the run two times, with two accounts that are not review accounts (a review
 account cannot connect a mailbox). Do not use the demo account.
 
-1. Mint two ordinary invites, one for each account:
+1. Mint two ordinary invites, one for each account. Use them in open mode
+   too: their redeemed invites give the account ids for the purge in item 8.
 
    ```sh
    sudo hasala-admin invite mint --note disconnect-qa --ttl 24h
@@ -191,8 +203,8 @@ account cannot connect a mailbox). Do not use the demo account.
   - Path A, the demo account: Sign in → the address and password above →
     when asked for the recovery phrase, paste the 12 words (listed here
     verbatim, in order). Home shows sample data.
-  - Path B, a new account: Join with one of the two invite codes (listed
-    here) → any address you can read → the emailed code → "Use a password"
+  - Path B, a new account: Get started → "I have an invite code" (when the
+    app shows it) → enter one of the two invite codes (listed here) → any address you can read → the emailed code → "Use a password"
     → keep the 12 words and tap "I've written them down" → pick a bank →
     at the email step (Choose your email) pick Gmail, then choose "Use sample
     data". Connecting email is optional; Google shows an "unverified app"

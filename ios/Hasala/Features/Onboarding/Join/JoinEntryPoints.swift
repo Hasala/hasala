@@ -6,7 +6,7 @@ extension StoriesView {
     self.init(
       page: Bindable(store).storyPage, whoSeesOpen: Bindable(store.signup).whoCanSeeOpen,
       outlook: store.services.mailbox.connectable.contains(.outlook),
-      onGetStarted: { store.signup.go(.invite) },
+      onGetStarted: { Task { await store.signup.getStarted() } },
       onPasteInvite: { store.signup.usePastedInvite($0, pasteboardChange: UIPasteboard.general.changeCount) },
       onSignIn: { store.signup.go(.signIn) })
   }
@@ -20,7 +20,8 @@ extension InviteCodeView {
 
 extension AboutYouView {
   init(store: OnboardingStore) {
-    self.init(model: store.signup, onSignIn: { store.signup.path = [.signIn] })
+    self.init(model: store.signup, onSignIn: { store.signup.path = [.signIn] },
+              onInviteCode: { store.signup.haveInviteCode() })
   }
 }
 

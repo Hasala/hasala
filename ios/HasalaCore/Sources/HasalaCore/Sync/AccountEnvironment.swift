@@ -70,7 +70,7 @@ public enum CeremonyError: Error, Sendable {
 }
 
 public enum CeremonyFailureClass: Sendable, Hashable {
-  case cancelled, unsupported, noCredential, notInvited, badName, rejected, wrongCredentials, recoveryRefused,
+  case cancelled, unsupported, noCredential, notInvited, signupFull, badName, rejected, wrongCredentials, recoveryRefused,
     resetRefused, emailInUse, codeRejected, badEmail, lastAuthenticator, frozen, notApproved, stepUpFailed,
     noDeviceKey, rateLimited, offline, unavailable, integrity, otherAccountDevice, deviceRefused, other
 }
@@ -89,6 +89,7 @@ extension CeremonyError {
     case .api(.refused(let f)):
       switch (f.status, f.code) {
       case (403, "not_invited"): return .notInvited
+      case (403, "signup_full"): return .signupFull
       case (400, "bad_name"): return .badName
       case (400, "bad_email"): return .badEmail
       case (403, "passkey_rejected"): return .rejected

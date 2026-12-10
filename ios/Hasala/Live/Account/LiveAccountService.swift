@@ -61,16 +61,20 @@ final class LiveAccountService: AccountService {
     return .cancelled
   }
 
-  func beginSignup(code: InviteCode, linkKey: String?, email: String, displayName: String)
+  func signupMode() async -> SignupMode {
+    await AccountCreation.signupMode(env)
+  }
+
+  func beginSignup(code: InviteCode?, linkKey: String?, email: String, displayName: String)
     async throws(AuthFailure) -> SignupTicket
   {
     if let b = try heldBinding() { throw otherAccountHere(b) }
     await Self.retryPendingLogout(env)
     do {
       let s = try await AccountCreation.beginSignup(
-        env, inviteCode: code.value, email: email, displayName: displayName, inviteLinkKey: linkKey)
+        env, inviteCode: code?.value, email: email, displayName: displayName, inviteLinkKey: code == nil ? nil : linkKey)
       signup = s
-      inviteCode = code.value
+      inviteCode = code?.value
       codeTries = 5
       keys?.wipe()
       keys = nil
@@ -102,7 +106,9 @@ final class LiveAccountService: AccountService {
   private var inviteCode: String?
 
   func resendSignupCode(_ ticket: SignupTicket) async throws(AuthFailure) -> SignupTicket {
-    guard let code = inviteCode, let invite = InviteCode(code) else { throw .refused }
+    guard signup != nil else { throw .refused }
+    let invite = inviteCode.flatMap(InviteCode.init)
+    guard invite != nil || inviteCode == nil else { throw .refused }
     return try await beginSignup(code: invite, linkKey: nil, email: ticket.email, displayName: ticket.displayName)
   }
 
@@ -748,6 +754,7 @@ final class LiveAccountService: AccountService {
     case .unsupported: return .unsupported
     case .noCredential: return .noCredential
     case .notInvited: return .notInvited
+    case .signupFull: return .signupFull
     case .badName: return .badName
     case .badEmail: return .badEmail
     case .rejected: return .refused

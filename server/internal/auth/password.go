@@ -301,14 +301,20 @@ func (a *Accounts) PasswordSignup(ctx context.Context, signupID string, verifier
 		}
 		return PasswordSignedUp{}, err
 	}
-	var unspent bool
-	if err := a.Pool.QueryRow(ctx,
-		`SELECT EXISTS (SELECT 1 FROM invite_codes WHERE code_hash = $1 AND state = 'active' AND expires_at > $2)`,
-		s.InviteHash, now).Scan(&unspent); err != nil {
-		return PasswordSignedUp{}, fmt.Errorf("auth: password signup: invite: %w", err)
-	}
-	if !unspent {
-		return spend(fmt.Errorf("%w: the invite is spent", ErrCodeRejected))
+	if len(s.InviteHash) == 0 && a.Signup.Open {
+		if err := a.Signup.room(ctx, a.Pool); err != nil {
+			return PasswordSignedUp{}, err
+		}
+	} else {
+		var unspent bool
+		if err := a.Pool.QueryRow(ctx,
+			`SELECT EXISTS (SELECT 1 FROM invite_codes WHERE code_hash = $1 AND state = 'active' AND expires_at > $2)`,
+			s.InviteHash, now).Scan(&unspent); err != nil {
+			return PasswordSignedUp{}, fmt.Errorf("auth: password signup: invite: %w", err)
+		}
+		if !unspent {
+			return spend(fmt.Errorf("%w: the invite is spent", ErrCodeRejected))
+		}
 	}
 	if err := checkPasswordBootstrap(s, verifier, b); err != nil {
 		return spend(err)
@@ -334,7 +340,7 @@ func (a *Accounts) PasswordSignup(ctx context.Context, signupID string, verifier
 		return PasswordSignedUp{}, fmt.Errorf("%w: the signup changed", ErrCodeRejected)
 	}
 	s = claimed
-	if err := createAccountTx(ctx, tx, s, handle, now); err != nil {
+	if err := createAccountTx(ctx, tx, s, handle, now, a.Signup); err != nil {
 		if errors.Is(err, ErrNotInvited) {
 			return PasswordSignedUp{}, fmt.Errorf("%w: the invite is spent", ErrCodeRejected)
 		}

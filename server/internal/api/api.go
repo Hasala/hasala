@@ -125,6 +125,8 @@ type Server struct {
 	Now func() time.Time
 
 	PurgeLedger string
+
+	Signup auth.SignupPolicy
 }
 
 func NewServer(cfg config.Config, pool *pgxpool.Pool) (*Server, error) {
@@ -144,6 +146,7 @@ func NewServer(cfg config.Config, pool *pgxpool.Pool) (*Server, error) {
 
 		TrustCloudflare: cfg.Server.TrustedProxy == config.ProxyCloudflare,
 		PurgeLedger:     cfg.Server.PurgeLedgerPath,
+		Signup:          auth.SignupPolicy{Open: cfg.Auth.Signup == config.SignupOpen, MaxAccounts: cfg.Auth.SignupMaxAccounts},
 		Meta: Meta{
 			RPID:          cfg.Auth.RPID,
 			MinIOSBuild:   cfg.Server.MinIOSBuild,
@@ -155,6 +158,7 @@ func NewServer(cfg config.Config, pool *pgxpool.Pool) (*Server, error) {
 		if err != nil {
 			return nil, errors.New("api: NewServer: " + err.Error())
 		}
+		pk.Signup = s.Signup
 		s.Passkeys = pk
 	}
 	s.StepUp = &auth.StepUp{Pool: pool, Passkeys: s.Passkeys}

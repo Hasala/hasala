@@ -761,7 +761,7 @@ final class CountingAccount: AccountService {
   }
 
   var profile: AccountProfile? { mock.profile }
-  func beginSignup(code: InviteCode, linkKey: String?, email: String, displayName: String)
+  func beginSignup(code: InviteCode?, linkKey: String?, email: String, displayName: String)
     async throws(AuthFailure) -> SignupTicket
   {
     signupsBegun += 1

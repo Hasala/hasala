@@ -17,6 +17,9 @@ final class LiveE2ETests: LiveE2ECase {
     let app = launchLive()
 
     tap(app, "stories.getStarted", timeout: 30)
+    if e2e.signup == "open" {
+      tap(app, "about.inviteCode", timeout: 30)
+    }
     type(app, "invite.field", invite)
     tap(app, "invite.continue")
 
@@ -177,6 +180,26 @@ final class LiveE2ETests: LiveE2ECase {
     app.terminate()
     let again = launchLive()
     XCTAssertTrue(el(again, "stories.getStarted").waitForExistence(timeout: 30))
+  }
+
+  @MainActor
+  func test06_openSignupNoCode() throws {
+    guard e2e.signup == "open" else { throw XCTSkip("an open sign-up test: run e2e-app.sh with HASALA_E2E_SIGNUP=open") }
+    let account = LiveE2EAccount.fresh()
+    let app = launchLive()
+    tap(app, "stories.getStarted", timeout: 30)
+    XCTAssertTrue(el(app, "about.name").waitForExistence(timeout: 30), "open sign-up did not go to name and email")
+    XCTAssertFalse(el(app, "invite.field").exists, "open sign-up asked for an invite code")
+    type(app, "about.name", account.name)
+    type(app, "about.email", account.email)
+    let before = capturedMailNames()
+    tap(app, "about.continue")
+    attach(app, "About you · open sign-up")
+    XCTAssertTrue(el(app, "code.field").waitForExistence(timeout: 30), "the server did not take a sign-up with no code")
+    let code = try waitForEmailCode(to: account.email, excluding: before)
+    type(app, "code.field", code)
+    XCTAssertTrue(el(app, "method.password").waitForExistence(timeout: 30), "the emailed code did not confirm")
+    attach(app, "Open sign-up · How do you want to sign in")
   }
 
   @MainActor

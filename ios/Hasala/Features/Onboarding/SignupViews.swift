@@ -52,7 +52,9 @@ struct InviteCodeView: View {
         .buttonStyle(.pill(.primary, fill: true))
         .disabled(!Self.canContinue(model))
         .accessibilityIdentifier("invite.continue")
-      WebLink(title: "No invite yet? Join the waitlist", url: "https://hasala.app", identifier: "invite.waitlist")
+      if !model.openSignup {
+        WebLink(title: "No invite yet? Join the waitlist", url: "https://hasala.app", identifier: "invite.waitlist")
+      }
     }
   }
 
@@ -108,6 +110,7 @@ struct InviteCodeView: View {
 struct AboutYouView: View {
   @Bindable var model: SignupModel
   var onSignIn: () -> Void
+  var onInviteCode: () -> Void = {}
 
   @Environment(\.dynamicTypeSize) private var typeSize
   @State private var chipInline = true
@@ -165,6 +168,9 @@ struct AboutYouView: View {
         Task { await model.submitAboutYou() }
       }
       LinkButton(title: "Already have an account? Sign in", identifier: "about.signIn", action: onSignIn)
+      if model.offersInviteCode {
+        LinkButton(title: "I have an invite code", identifier: "about.inviteCode", action: onInviteCode)
+      }
     }
     .revealsOnKeyboard(Self.fieldsID)
   }

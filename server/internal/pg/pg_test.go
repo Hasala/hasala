@@ -578,8 +578,8 @@ func TestMigrateRunsOnlyAsTheSchemaOwner(t *testing.T) {
 		t.Fatalf("Pending = %d, %v; want 0", n, err)
 	}
 	latest, err := pg.LatestEmbedded()
-	if err != nil || latest != 39 {
-		t.Fatalf("LatestEmbedded = %d, %v; want 39", latest, err)
+	if err != nil || latest != 40 {
+		t.Fatalf("LatestEmbedded = %d, %v; want 40", latest, err)
 	}
 }
 

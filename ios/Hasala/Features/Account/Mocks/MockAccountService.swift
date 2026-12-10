@@ -1,4 +1,5 @@
 #if HASALA_MOCKS
+  import CoreAuth
   import CoreCrypto
   import Foundation
 
@@ -70,15 +71,28 @@
       throw f
     }
 
-    func beginSignup(code: InviteCode, linkKey: String?, email: String, displayName: String)
+    var mode: SignupMode = .invite
+    var full = false
+
+    func signupMode() async -> SignupMode {
+      await pause()
+      return mode
+    }
+
+    func beginSignup(code: InviteCode?, linkKey: String?, email: String, displayName: String)
       async throws(AuthFailure) -> SignupTicket
     {
       await pause()
-      if code.value.hasPrefix(Self.unknownInvitePrefix) { throw .notInvited }
+      if let code {
+        if code.value.hasPrefix(Self.unknownInvitePrefix) { throw .notInvited }
+      } else {
+        guard mode == .open else { throw .notInvited }
+        if full { throw .signupFull }
+      }
       guard let norm = AccountFields.email(email) else { throw .badEmail }
       guard let name = AccountFields.displayName(displayName) else { throw .badName }
       codeTries = 5
-      return SignupTicket(id: "signup-1", emailProven: linkKey != nil, email: norm, displayName: name,
+      return SignupTicket(id: "signup-1", emailProven: code != nil && linkKey != nil, email: norm, displayName: name,
                           startedAt: .now)
     }
 

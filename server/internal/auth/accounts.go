@@ -29,6 +29,7 @@ type Accounts struct {
 	Now      func() time.Time
 	Record   func(purgeledger.Entry)
 	Hold     purgeledger.HoldFunc
+	Signup   SignupPolicy
 }
 
 func (a *Accounts) now() time.Time {

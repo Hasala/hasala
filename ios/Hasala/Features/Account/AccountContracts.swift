@@ -1,3 +1,4 @@
+import CoreAuth
 import Foundation
 
 enum SignInMethod: String, Equatable, Sendable, CaseIterable {
@@ -224,7 +225,8 @@ protocol AccountService: AnyObject {
 
   var keysOnThisIPhone: Bool { get }
 
-  func beginSignup(code: InviteCode, linkKey: String?, email: String, displayName: String)
+  func signupMode() async -> SignupMode
+  func beginSignup(code: InviteCode?, linkKey: String?, email: String, displayName: String)
     async throws(AuthFailure) -> SignupTicket
   func verifySignupEmail(_ ticket: SignupTicket, code: String) async throws(AuthFailure)
   func resendSignupCode(_ ticket: SignupTicket) async throws(AuthFailure) -> SignupTicket
@@ -277,6 +279,8 @@ extension AccountService {
   }
 
   var capabilities: AccountCapabilities { .all }
+
+  func signupMode() async -> SignupMode { .invite }
 
   var keysOnThisIPhone: Bool { true }
 

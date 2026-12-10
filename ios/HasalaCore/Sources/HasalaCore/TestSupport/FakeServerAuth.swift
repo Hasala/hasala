@@ -14,10 +14,18 @@ extension FakeServer {
     guard case .success(let name) = DisplayName.validate(b.display_name) else {
       return Self.error(400, "bad_name", "display_name: characters")
     }
-    let addressed: String?? = state.withLock { $0.invites[b.invite_code] }
-    guard let addressed else { return Self.error(403, "not_invited") }
-    if let a = addressed, a != email { return Self.error(403, "not_invited") }
-    let proven = b.invite_link_key != nil && addressed != nil
+    let open = b.invite_code.isEmpty
+    let proven: Bool
+    if open {
+      guard state.withLock({ $0.signupMode == "open" }) else { return Self.error(403, "not_invited") }
+      if state.withLock({ Self.full($0) }) { return Self.error(403, "signup_full") }
+      proven = false
+    } else {
+      let addressed: String?? = state.withLock { $0.invites[b.invite_code] }
+      guard let addressed else { return Self.error(403, "not_invited") }
+      if let a = addressed, a != email { return Self.error(403, "not_invited") }
+      proven = b.invite_link_key != nil && addressed != nil
+    }
     let id = token()
     let codeBytes = [UInt8]((try? random.bytes(3)) ?? Data(count: 3))
     var codeValue = 0
@@ -27,7 +35,8 @@ extension FakeServer {
     let n = nonce()
     state.withLock { s in
       s.signups[id] = SignupCeremony(
-        id: id, userID: user, emailNorm: email, displayName: name, proven: proven, verified: proven, code: code, nonce: n)
+        id: id, userID: user, emailNorm: email, displayName: name, proven: proven, verified: proven, code: code, nonce: n,
+        open: open)
       s.lastCode = proven ? nil : code
     }
     struct Out: Encodable {
@@ -60,8 +69,14 @@ extension FakeServer {
       if s.users.values.contains(where: { $0.emailNorm == c.emailNorm }) {
         return .failure(c.proven ? Self.error(409, "email_in_use") : Self.error(403, "code_rejected"))
       }
+      if c.open, Self.full(s) { return .failure(Self.error(403, "signup_full")) }
       return .success(c)
     }
+  }
+
+  static func full(_ s: State) -> Bool {
+    guard let limit = s.openAccountLimit else { return false }
+    return s.users.values.filter { !$0.deleted }.count >= limit
   }
 
   func registerBegin(_ r: APIRequest) -> APIResponse {
@@ -89,7 +104,11 @@ extension FakeServer {
     guard let cred = verifyRegistration(b.credential, challenge: cer.challenge) else {
       return Self.error(403, "passkey_rejected")
     }
-    guard case .success(let c) = claimable(cer.signup) else { return Self.error(403, "code_rejected") }
+    let c: SignupCeremony
+    switch claimable(cer.signup) {
+    case .success(let x): c = x
+    case .failure(let e): return state.withLock { Self.full($0) } ? e : Self.error(403, "code_rejected")
+    }
     let user = User(id: c.userID, emailNorm: c.emailNorm, displayName: c.displayName, authorityPending: cer.aak)
     let backup = b.credential.response.attestationObject.flatMap { try? Base64.decodeURL($0) }
       .flatMap(BackupFlags.fromAttestationObject)

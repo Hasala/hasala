@@ -1,7 +1,7 @@
 ---
 title: "Privacy Policy"
 description: "How Hasala handles your data: what stays on your iPhone, what our server can and can't see, how access to your Gmail or Outlook works, how bank texts are read, and your rights under UAE law."
-lastUpdated: 2026-11-05
+lastUpdated: 2026-12-10
 status: "final"
 plainWords: "Hasala is an experimental beta, so the app and this policy change often. Hasala reads your bank alerts on your iPhone, from your Gmail or Outlook or from your bank's texts, and encrypts your transactions there before they sync. Bank texts never leave your iPhone. Texts that don't look like payments are dropped without being stored; a text that looks like a payment, even one from a person, is added for you when Hasala can read it or waits in Review, and stays in your Hasala data until you delete your account, even if you archive it. Our server stores sealed data it can't open. It does see your email address, your name and some account details, which we list here. We don't sell data or show ads. Nothing goes to an AI service unless you turn on Cloud suggestions, and even then we send only what's listed here, without your name or account."
 ---
@@ -146,14 +146,14 @@ Our server sees the IP address of each request, passed on by Cloudflare. It uses
 
 | What | Why |
 | --- | --- |
-| A one-way hash of your invite code and of the key in your invite link, a keyed hash of the email address we sent the invite to, and when the invite was created, sent, used, or expired | To make sure only invited people can create an account, and that an invite link opened from your email confirms your address. |
+| A one-way hash of your invite code and of the key in your invite link, a keyed hash of the email address we sent the invite to, and when the invite was created, sent, used, or expired | To check an invite code when one is used to create an account, and to make sure that an invite link opened from your email confirms your address. |
 | A short note we write when we create the invite, such as the first name of the person it's for | To keep track of who we invited. |
 
 30 days after an invite is used, expires or is withdrawn, we forget the note, the keyed hash of the address and the link key. An unused invite is then deleted. A used invite stays linked to your account as "invite used" until you delete your account; when you do, the link to your account goes too.
 
 **Your invite.** When we invite you, we add your email address to Hasala's beta on Apple's TestFlight, and Apple emails you an invitation to install it. We don't give Apple your name. Apple's terms apply to your use of TestFlight. TestFlight tells us whether you accepted the invitation and when you install and open the beta. It also sends us crash reports, which show where the app failed and aren't meant to include your transactions, and any feedback you send through it. TestFlight doesn't show testers to each other.
 
-**If you'd rather Apple didn't get your address.** Tell us at support@hasala.app before we invite you, and we'll send you TestFlight's public join link instead. We usually switch that link on only while someone is waiting for it, and we limit how many people can use it. You then join TestFlight with your own Apple Account, and we give Apple nothing about you; TestFlight doesn't show us who you are. You still need your Hasala invite to create an account.
+**If you'd rather Apple didn't get your address.** Tell us at support@hasala.app before we invite you, and we'll send you TestFlight's public join link instead. We usually switch that link on only while someone is waiting for it, and we limit how many people can use it. You then join TestFlight with your own Apple Account, and we give Apple nothing about you; TestFlight doesn't show us who you are. You don't need a separate Hasala invite code to create an account.
 
 When you create your Hasala account, we delete your address from the waitlist; your account keeps its own address and the name you give it. If you leave the list or delete your account, we remove you from the TestFlight beta. If you joined with the public link, we can't tell you apart from other link testers, so we close your invite or account instead.
 

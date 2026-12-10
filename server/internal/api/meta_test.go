@@ -27,6 +27,7 @@ func TestMetaReportsTheServersPublicFacts(t *testing.T) {
 		"outlook_notification_url": `null`,
 		"outlook_lifecycle_url":    `null`,
 		"log_generation":           `1`,
+		"signup":                   `"invite"`,
 		"server_time":              `"2026-10-11T05:30:15Z"`,
 	}
 	if len(got) != len(want) {

@@ -57,11 +57,18 @@ func (a *Accounts) SignupBegin(ctx context.Context, req SignupBeginRequest) (Sig
 	now := a.now()
 	codeHash := InviteCodeHash(req.InviteCode)
 	tag := a.Keys.EmailTag(email)
-	inv, err := invites.Resolve(ctx, a.Pool, req.InviteCode, linkKey, tag, now)
-	if err != nil {
-		return SignupBegun{}, err
+	var proven bool
+	if a.Signup.Open && uninvited(req.InviteCode, linkKey) {
+		if err := a.Signup.room(ctx, a.Pool); err != nil {
+			return SignupBegun{}, err
+		}
+	} else {
+		inv, err := invites.Resolve(ctx, a.Pool, req.InviteCode, linkKey, tag, now)
+		if err != nil {
+			return SignupBegun{}, err
+		}
+		proven = inv.Proven
 	}
-	proven := inv.Proven
 
 	id, err := newCeremonyIDN(16)
 	if err != nil {
@@ -225,7 +232,13 @@ func claimSignupTx(ctx context.Context, tx pgx.Tx, signupID string, now time.Tim
 	return s, nil
 }
 
-func createAccountTx(ctx context.Context, tx pgx.Tx, s signupRow, handle []byte, now time.Time) error {
+func createAccountTx(ctx context.Context, tx pgx.Tx, s signupRow, handle []byte, now time.Time, policy SignupPolicy) error {
+	invited := len(s.InviteHash) > 0
+	if !invited {
+		if err := policy.claimRoomTx(ctx, tx); err != nil {
+			return err
+		}
+	}
 	if err := addressFree(ctx, tx, s); err != nil {
 		return err
 	}
@@ -244,9 +257,12 @@ func createAccountTx(ctx context.Context, tx pgx.Tx, s signupRow, handle []byte,
 		}
 		return fmt.Errorf("auth: create account: %w", err)
 	}
-	inv, err := invites.RedeemTx(ctx, tx, s.InviteHash, s.Tag, s.UserID, now)
-	if err != nil {
-		return err
+	var inv invites.Redeemed
+	if invited {
+		var err error
+		if inv, err = invites.RedeemTx(ctx, tx, s.InviteHash, s.Tag, s.UserID, now); err != nil {
+			return err
+		}
 	}
 	if inv.Review {
 		if _, err := tx.Exec(ctx, `UPDATE users SET review_account = true WHERE id = $1`, s.UserID); err != nil {
@@ -260,6 +276,9 @@ func createAccountTx(ctx context.Context, tx pgx.Tx, s signupRow, handle []byte,
 		`INSERT INTO account_usage (user_id, resource, amount) VALUES ($1, 'oplog_hot_bytes', 0) ON CONFLICT DO NOTHING`,
 		s.UserID); err != nil {
 		return fmt.Errorf("auth: create account: account_usage: %w", err)
+	}
+	if !invited {
+		return nil
 	}
 	return waitlist.OnInviteRedeemedTx(ctx, tx, inv.InviteID, s.UserID, s.Tag)
 }

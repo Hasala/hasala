@@ -120,6 +120,8 @@ let
     HASALA_MIN_IOS_BUILD = toString cfg.minIosBuild;
     HASALA_HEADROOM_INTERVAL = "30s";
     HASALA_PASSWORD_HASH_CONCURRENCY = toString cfg.passwordHashConcurrency;
+    HASALA_SIGNUP = cfg.signup;
+    HASALA_SIGNUP_MAX_ACCOUNTS = toString cfg.signupMaxAccounts;
     HASALA_PURGE_LEDGER_PATH = "${ledgerDir}/purged";
     HASALA_LOG_GENERATION_FILE = "${ledgerDir}/generation";
     HASALA_WEB_BASE_URL = cfg.web.baseUrl;
@@ -897,6 +899,19 @@ in
       type = types.ints.positive;
       default = 17179869184;
       description = "Free bytes below which the server refuses durable writes.";
+    };
+    signup = mkOption {
+      type = types.enum [
+        "invite"
+        "open"
+      ];
+      default = "invite";
+      description = "How a new account starts: \"invite\" needs an invite code; \"open\" also lets a sign-up with no code through, while the account count is below signupMaxAccounts.";
+    };
+    signupMaxAccounts = mkOption {
+      type = types.ints.positive;
+      default = 100;
+      description = "With signup = \"open\", the number of accounts at which a sign-up with no invite is refused. A sign-up with an invite is not counted against it.";
     };
     minIosBuild = mkOption {
       type = types.ints.unsigned;

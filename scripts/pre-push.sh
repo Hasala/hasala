@@ -236,7 +236,7 @@ mac_only() {
 	if [[ "$(uname -s)" == Darwin ]]; then
 		check "$name" "$tools" 1 "$@"
 	else
-		left "$name" "macOS only; CI job $job runs it"
+		left "$name" "macOS only; ios/scripts/check-mac.sh runs it"
 	fi
 }
 

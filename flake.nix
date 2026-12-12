@@ -115,9 +115,12 @@
           };
           postgresql = pkgs.postgresql_17;
           cloudflared =
-            assert lib.versionAtLeast pkgs.cloudflared.version "2026.10.2";
-            assert pkgs.cloudflared.go.outPath == (goFor system).outPath;
-            pkgs.cloudflared;
+            let
+              built = pkgs.cloudflared.override { buildGo127Module = buildGoModuleFor system pkgs; };
+            in
+            assert lib.versionAtLeast built.version "2026.10.2";
+            assert built.go.outPath == (goFor system).outPath;
+            built;
           server = self.packages.${system}.hasalad;
           default = self.packages.${system}.hasalad;
         }

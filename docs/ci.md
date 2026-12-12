@@ -161,3 +161,12 @@ It prints one line for each check and exits 1 when one fails.
   project) when their paths change.
 - `scripts/ci-changes.sh` still prints the outputs `swift`, `ios` and
   `ios_scripts`. No job reads them; they say which paths the Mac checks read.
+
+## nix-installer is pinned to v3.24.5
+
+Since 2026-12-12, each `nix-installer-action` step sets `source-tag: v3.24.5`.
+Determinate Nix 3.25.0 (nix-installer v3.25.0, 2026-12-10) adds a column to
+`ValidPaths`, and the store database merge of `cache-nix-action` v7.0.2 fails
+on each cache hit ("table ValidPaths has 9 columns but 10 values were
+supplied", nix-community/cache-nix-action#372). Remove the pin when a release
+of `cache-nix-action` fixes the merge.

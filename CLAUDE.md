@@ -74,8 +74,9 @@ same devShell.
 1. Run `direnv allow` one time.
 2. In a non-interactive shell, put `direnv exec .` before each command.
 
-Go is 26.05's `go_1_27` (1.27.4), not its default Go, which is the 1.26
-line. The `toolchain` line in `server/go.mod` is the security floor. The flake
+Go is 26.05's `go_1_27`, not its default Go, which is the 1.26 line. The flake
+overrides it to 1.27.5 (2026-12-12, for GO-2026-7037 to GO-2026-7052) until
+nixpkgs ships that release; remove the override then. The `toolchain` line in `server/go.mod` is the security floor. The flake
 builds gopls and govulncheck again with this Go, because 26.05 builds them
 with Go 1.26. In `server/`, `govulncheck ./...` must show nothing that is
 reachable.

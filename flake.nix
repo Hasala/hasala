@@ -19,7 +19,15 @@
       ];
       forAllSystems = f: lib.genAttrs systems (system: f system nixpkgs.legacyPackages.${system});
 
-      goFor = system: nixpkgs.legacyPackages.${system}.go_1_27;
+      goFor =
+        system:
+        nixpkgs.legacyPackages.${system}.go_1_27.overrideAttrs (old: rec {
+          version = "1.27.5";
+          src = nixpkgs.legacyPackages.${system}.fetchurl {
+            url = "https://go.dev/dl/go${version}.src.tar.gz";
+            hash = "sha256-cri6xmlmaxpycG8HA7q/iTbzFhg6/UzcR5rbKlmzR3k=";
+          };
+        });
 
       buildGoModuleFor = system: pkgs: pkgs.buildGoModule.override { go = goFor system; };
       goToolsFor =
@@ -98,7 +106,7 @@
             pname = "hasalad";
             version = "0-unstable";
             src = ./server;
-            vendorHash = "sha256-EJnxPJhAvGDTQuroF55AD0KG6RSEZ3oPxh3QOXnc2MA=";
+            vendorHash = "sha256-uE/GdomXLb63SuM/aoSPLMTje3DWBWjeHKLrTfBcAoI=";
             subPackages = [ "cmd/hasalad" ];
             ldflags = [ "-X main.version=${self.shortRev or self.dirtyShortRev or "dirty"}" ];
             env.CGO_ENABLED = "0";

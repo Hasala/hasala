@@ -74,8 +74,8 @@ repository.
    - In `web/`: `bun run check`, `bun run test` and `bun run build`.
    - `nix flake check --no-build`, then build the checks that read changed
      files.
-   - Swift does not build on Linux. Say so in the pull request. The `swift`
-     and `ios-tools` jobs of CI build it on a Mac.
+   - Swift does not build on Linux. Say so in the pull request. On a Mac,
+     `direnv exec . ios/scripts/check-mac.sh` builds and tests it; CI does not.
 10. Write the index: `bun .claude/skills/delete-comment/merge.ts RUN --index`
     writes `docs/decisions/code/README.md` again.
 11. Read `RUN/issues.json`. Merge the entries that are the same work. Then file

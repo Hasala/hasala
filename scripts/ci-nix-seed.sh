@@ -31,14 +31,8 @@ checks)
 vm)
 	nix build --out-link "$roots/vm" --print-build-logs ".#checks.$system.qa-vm.driver"
 	;;
-ios-tools)
-	nix develop --profile "$roots/devshell" --command true
-	nix build --out-link "$roots/xcodegen" .#xcodegen
-	nix build --out-link "$roots/shellcheck" --inputs-from . nixpkgs#shellcheck
-	keep_flake_inputs
-	;;
 *)
-	echo "usage: scripts/ci-nix-seed.sh devshell|checks|vm|ios-tools" >&2
+	echo "usage: scripts/ci-nix-seed.sh devshell|checks|vm" >&2
 	exit 2
 	;;
 esac

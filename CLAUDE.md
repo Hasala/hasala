@@ -74,8 +74,9 @@ same devShell.
 1. Run `direnv allow` one time.
 2. In a non-interactive shell, put `direnv exec .` before each command.
 
-Go is 26.05's `go_1_27` (1.27.4), not its default Go, which is the 1.26
-line. The `toolchain` line in `server/go.mod` is the security floor. The flake
+Go is 26.05's `go_1_27`, not its default Go, which is the 1.26 line. The flake
+overrides it to 1.27.5 (2026-12-12, for GO-2026-7037 to GO-2026-7052) until
+nixpkgs ships that release; remove the override then. The `toolchain` line in `server/go.mod` is the security floor. The flake
 builds gopls and govulncheck again with this Go, because 26.05 builds them
 with Go 1.26. In `server/`, `govulncheck ./...` must show nothing that is
 reachable.
@@ -197,7 +198,7 @@ time is Postgres work for each test database, and password hashing.
   Postgres start their own temporary cluster. Add `-shuffle=<seed>` to get the
   order of a failed gate run.
 - HasalaCore: `swift test --package-path ios/HasalaCore --filter <Target>.<Class>/<test>`.
-  CI (job `swift`) runs `swift test --disable-automatic-resolution --explicit-target-dependency-import-check error`
+  `ios/scripts/check-mac.sh` runs `swift test --disable-automatic-resolution --explicit-target-dependency-import-check error`
   in `ios/HasalaCore`.
 - The app: add `-only-testing:HasalaTests/<Class>/<test>` (or
   `HasalaUITests/...`) to the `xcodebuild test` command in "The iOS app".
@@ -409,16 +410,15 @@ A test file must leave no state:
 CI is `.github/workflows/ci.yml`. It runs on each pull request, on each
 merge group of the merge queue and on each push to `main`. You can also start
 it manually (`workflow_dispatch`). CI does not have the private fixtures.
-A pull request merges only through the merge queue. On a merge group, the Mac
-jobs skip, and the queue merges when `ci-ok` passes (`docs/ci.md`).
+A pull request merges only through the merge queue. The queue merges when
+`ci-ok` passes (`docs/ci.md`). CI has no Mac jobs (2026-12-11): the Mac checks
+run on the owner's Mac (refer to "CI for iOS").
 
 The last job, `ci-ok`, needs the fast jobs (`changes`, `gate`, `selftest`,
-`nix-eval`, `nix-build`, `vuln` and `secrets`) and the two Mac jobs (`swift`
-and `ios-tools`). It always runs. It fails if one of these jobs failed or was
-cancelled. It passes when each one succeeded or was skipped. `ci-ok` is the
-one required check that the ruleset names. Thus a pull request whose Mac job
-fails cannot go into the merge queue (2026-11-26, `docs/ci.md`). The fast
-jobs run at the same time:
+`nix-eval`, `nix-build`, `vuln` and `secrets`). It always runs. It fails if
+one of these jobs failed or was cancelled. It passes when each one succeeded
+or was skipped. `ci-ok` is the one required check that the ruleset names. The
+fast jobs run at the same time:
 
 - `gate`: `scripts/check.sh` in the devShell. In CI, `scripts/check.sh`
   skips its `govulncheck ./cmd/hasalad/...` step, because `vuln` scans all
@@ -428,8 +428,8 @@ jobs run at the same time:
   `scripts/ci-mac-devshell-cached.sh`. This script plans the Mac devShell and
   builds nothing. It fails when the public cache has no Mac build of a
   nixpkgs package in the devShell, because a Mac then builds that package
-  from source and `ios-tools` cannot end in its time limit. Move the nixpkgs
-  pin when it fails.
+  from source and `ios/scripts/check-mac.sh` takes a long time. Move the
+  nixpkgs pin when it fails.
 - `nix-build`: a build of each check except `qa-vm`.
 - `vuln`: `govulncheck ./...` in `server/` and in `server/oracle/`. The job
   fails if it finds a reachable advisory.
@@ -443,11 +443,6 @@ Do not change these job names or the name `ci-ok`. The required status
 checks find the jobs by their names. Add a new job to the `needs` of `ci-ok`
 only when it must stop a merge. Do not add `web` and `nixos-vm`.
 
-The Mac jobs are slow, and `ci-ok` waits for them on a pull request: `swift`
-(HasalaCore on a Mac) and `ios-tools` (the iOS checks on a Mac, refer to "The
-iOS app" below). A Mac job that the path rules skip counts as a pass. The time
-budget of `ci-ok` does not measure them.
-
 These jobs are slow and not required. `ci-ok` does not need them, thus they do
 not stop a merge: `web` (the website, refer to "Website") and `nixos-vm` (it
 builds `checks.x86_64-linux.qa-vm` with KVM).
@@ -458,8 +453,7 @@ Each job has a time budget, in seconds, in `scripts/ci-budget.sh`.
 
 - `ci-ok` fails when a fast job that it needs ran longer than its budget. It
   also fails when the time from the start of the run to the end of these jobs
-  is longer than the path budget in that script. It does not measure the Mac
-  jobs; `budget` does.
+  is longer than the path budget in that script.
 - The last job, `budget`, does the same check for all jobs when they are
   complete. It is not required.
 - A new job must get a budget in that script. Without one, `budget` fails.
@@ -487,15 +481,16 @@ it is not sure, it runs the job.
 - `scripts/ci-changes.sh` contains the rules. It reads the list and prints
   `true` or `false` for each output: `gate` (the jobs `gate`, `nix-eval`,
   `nix-build` and `vuln`),
-  `swift`, `ios` (the job `ios-tools`), `ios_scripts` (the devShell step of
-  `ios-tools`), `web` and `nixos_vm`. `scripts/tests/ci_changes_test.sh` tests
+  `swift`, `ios`, `ios_scripts`, `web` and `nixos_vm`. No job reads `swift`,
+  `ios` and `ios_scripts` since the Mac jobs left CI; they still say which
+  paths `ios/scripts/check-mac.sh` reads. `scripts/tests/ci_changes_test.sh` tests
   the rules, and the gate runs it.
 - Each output has a list of paths that its job does not read. An output is
   `false`, and CI skips the job, only when all changed paths are on that list.
   All other paths start the job. This includes paths that nobody expected
   (for example a new top-level directory, `go.work`, `.gitattributes`).
-- No job reads `LICENSES/`, root `*.md` or `NOTICE`. Only `ios-tools` reads
-  `design/`. Only `swift` reads `private-fixtures.lock`.
+- No job reads `LICENSES/`, root `*.md` or `NOTICE`. Only the output `ios`
+  reads `design/`. Only the output `swift` reads `private-fixtures.lock`.
 - `gate` and `vuln` also do not read `docs/`, `web/` and `ios/`. But they read
   all `*.go`, `*.nix`, `go.mod`, `go.sum`, `go.work` and `go.work.sum` files
   in those directories, the bundled templates
@@ -507,12 +502,13 @@ it is not sure, it runs the job.
 - `scripts/check.sh` also runs the real-mail fence and the HasalaCore lints on
   `docs/`, `web/` and `ios/`. These directories do not start `gate`, because
   `secrets` runs the same two checks on each push and pull request.
-- `swift` reads only `ios/` and `conformance/`, plus
+- The output `swift` reads only `ios/` and `conformance/`, plus
   `server/internal/tmpl/seed/` and `private-fixtures.lock`. A test of
-  `outlook-trust-check` finds the repository through that file. `swift` does
+  `outlook-trust-check` finds the repository through that file. It does
   not use the flake.
-- `ios-tools` reads only `ios/`, `design/` and the flake. The devShell step of
-  `ios-tools` reads only `ios/` and the flake (output `ios_scripts`). The
+- The output `ios` reads only `ios/`, `design/` and the flake. The output
+  `ios_scripts` (the devShell release-script tests) reads only `ios/` and the
+  flake. The
   release-script tests run `archive.sh` on the checkout, and its gate examines
   the sources in `ios/`. Thus a change in `ios/` starts this step, not only a
   change in `ios/scripts/`.
@@ -539,8 +535,8 @@ it is not sure, it runs the job.
 
 ### Concurrency and caches
 
-A new push to a pull request cancels its older run. A newer push to `main`
-cancels the Mac jobs of an older push. The seed jobs (`nix-cache`, `nix-cache-mac`) save the Nix cache entries when
+A new push to a pull request cancels its older run. The seed job (`nix-cache`)
+saves the Nix cache entries when
 `flake.nix` or `flake.lock` changes; the test jobs only restore them. Do not use
 `magic-nix-cache-action`. `vuln-weekly.yml` and `ci-weekly.yml` run on a
 schedule and are not required. The details are in `docs/ci.md`.
@@ -687,12 +683,15 @@ CI for iOS:
 - CI does not build the app and does not run `HasalaTests` or
   `HasalaUITests`. Run them with the `xcodebuild test` command in "Tests"
   above.
-- Job `ios-tools` does the checks that do not use the app build or a simulator: the
-  HasalaKit tests, the design tokens, the project against `ios/project.yml`,
-  `ios/scripts/tests/run.sh` and shellcheck on `ios/scripts`. It runs
-  `ios/scripts/tests/devshell_test.sh` only when `ios/` or the flake changed.
-- `ci-ok` needs `ios-tools` and `swift`, thus a failure in one of them stops
-  a merge. They skip on a merge group.
+- CI has no Mac jobs (2026-12-11, the owner's choice; no Mac runner started
+  for days). Run `direnv exec . ios/scripts/check-mac.sh` on a Mac before you
+  push a change to `ios/`, `conformance/`, `design/` or the flake, and say in
+  the pull request that it passed. It runs `swift test` for HasalaCore,
+  `outlook-trust-check` and HasalaKit, the iOS build of HasalaCore, the design
+  tokens, the tool pins, the project against `ios/project.yml`,
+  `ios/scripts/tests/run.sh`, `devshell_test.sh` and shellcheck on
+  `ios/scripts`. Nothing enforces it: a change that breaks a Mac check can
+  merge (`docs/ci.md`).
 
 ### Nix
 

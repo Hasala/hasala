@@ -6,12 +6,7 @@ This page has the details that only matter when you change the CI.
 ## Concurrency
 
 - A new push to a pull request cancels the older run of that pull request.
-- A push to `main` does not cancel an older run as a whole. But a newer push
-  to `main` cancels the Mac jobs (`swift` and `ios-tools`) of an older push, if they are in the
-  queue or running. Each of these jobs has a job-level `concurrency` group for
-  this.
-- The newest push to `main` still runs its Mac jobs, because some pull
-  requests merge before their Mac jobs finish.
+- A push to `main` does not cancel an older run.
 - A manual run is not cancelled.
 
 ## Caches
@@ -20,20 +15,20 @@ The repository has 10 GB of Actions cache. Above it, GitHub deletes the
 entries that were used least recently.
 
 - `actions/cache` keeps the Go caches (`gate`, `vuln` only reads them), the
-  Bun caches (`gate`, `web`) and the SwiftPM caches (`swift`).
-- `nix-community/cache-nix-action` keeps the Nix store. There are four entries,
+  Bun caches (`gate`, `web`).
+- `nix-community/cache-nix-action` keeps the Nix store. There are three entries,
   with the key `nix-<runner OS>-<name>-<hash of flake.lock and flake.nix>`:
   `devshell` (the devShell; `gate`, `vuln` and `web` restore it), `checks`
   (the inputs of the flake checks; `gate`), `vm` (the inputs of `qa-vm`;
-  `nixos-vm`) and `ios-tools` (the Mac devShell, XcodeGen and shellcheck).
+  `nixos-vm`).
 - The test jobs only restore. They do not save and they do not build the
   tools again, thus their setup time does not change from run to run.
-- The jobs `nix-cache` and `nix-cache-mac` save the entries
+- The job `nix-cache` saves the entries
   (`scripts/ci-nix-seed.sh`). `changes` asks the cache API if each entry
-  exists. The seed jobs run only when one is missing: on `main`, and on a
+  exists. The seed job runs only when one is missing: on `main`, and on a
   pull request that changes `flake.nix` or `flake.lock`. A pull request saves
-  into its own scope. The test jobs wait for the seed jobs.
-- A seed job starts with an empty store. `devshell` and `ios-tools` keep only
+  into its own scope. The test jobs wait for the seed job.
+- A seed job starts with an empty store. `devshell` keeps only
   the closure of the devShell and the flake inputs (garbage collection to
   zero, with GC roots). `checks` and `vm` keep all that their build got.
 - On `main`, a seed job deletes the older entries with the same prefix
@@ -138,28 +133,40 @@ be up to date with `main`: the queue tests it on top of `main` and of the
 entries before it.
 
 `ci.yml` runs on the merge group (`merge_group`). The path rules do not apply
-to this event, thus each Linux job runs. The Mac jobs (`swift` and
-`ios-tools`, and the Mac seed job `nix-cache-mac`) skip on a merge group, by the owner's choice (2026-11-23): the
-free plan has five Mac runners, and they made each queue entry wait. The
-queue merges when `ci-ok` passes. The push to `main` then runs the Mac jobs
-on the merged commit, with the usual path rules.
+to this event, thus each job runs. The queue merges when `ci-ok` passes.
 
-## The Mac jobs are required on a pull request
+## The Mac checks run on the owner's Mac, not in CI
 
-Since 2026-11-26, by the owner's choice, `ci-ok` needs `swift` and
-`ios-tools`. On a pull request, `ci-ok` waits for them and fails when one of
-them failed or was cancelled, thus that pull request cannot go into the merge
-queue. A Mac job that the path rules skip counts as a pass. On a merge group
-the two jobs still skip, thus the queue is as fast as before.
+Since 2026-12-11, by the owner's choice, CI has no Mac jobs. The jobs
+`swift`, `ios-tools` and `nix-cache-mac` are gone, and `ci-ok` does not wait
+for a Mac. On 2026-12-10 no `macos-26` runner started for #443 in three runs,
+each cancelled after 15 minutes, and the ruleset let nothing merge.
 
-The reason: on 2026-11-25, #426 changed `ios/scripts/e2e-hasalad.sh` and
-merged with a failed `ios-tools`. The job then failed on each run on `main`
-until #438.
+`ios/scripts/check-mac.sh` runs the same checks on a Mac, in the devShell:
 
-- A pull request that changes `ios/`, `conformance/`, `design/` or the flake
-  now waits about 10 minutes for its result, plus the wait for a Mac runner.
-- The time budget step of `ci-ok` still measures only the fast jobs, because
-  no change in this repository makes a Mac runner start sooner. The job
-  `budget` measures the Mac jobs.
-- Two pull requests that each pass alone can still break a Mac job together.
-  The push to `main` finds that case.
+```bash
+direnv exec . ios/scripts/check-mac.sh
+```
+
+It runs `swift test` for HasalaCore (with the flags of the old `swift` job),
+for `outlook-trust-check` and for HasalaKit, the iOS build of HasalaCore, the
+design tokens, the tool pins, the project against `ios/project.yml`, the
+release-script tests (also in the devShell) and shellcheck on `ios/scripts`.
+It prints one line for each check and exits 1 when one fails.
+
+- Run it before you push a change to `ios/`, `conformance/`, `design/` or the
+  flake, and say in the pull request that it passed.
+- Nothing enforces this. A change that breaks a Mac check can merge. The
+  pre-push hook still runs the fast Mac checks (the design tokens and the
+  project) when their paths change.
+- `scripts/ci-changes.sh` still prints the outputs `swift`, `ios` and
+  `ios_scripts`. No job reads them; they say which paths the Mac checks read.
+
+## nix-installer is pinned to v3.24.5
+
+Since 2026-12-12, each `nix-installer-action` step sets `source-tag: v3.24.5`.
+Determinate Nix 3.25.0 (nix-installer v3.25.0, 2026-12-10) adds a column to
+`ValidPaths`, and the store database merge of `cache-nix-action` v7.0.2 fails
+on each cache hit ("table ValidPaths has 9 columns but 10 values were
+supplied", nix-community/cache-nix-action#372). Remove the pin when a release
+of `cache-nix-action` fixes the merge.

@@ -28,11 +28,7 @@ jobs:
     timeout-minutes: 2
     outputs:
       nix_linux: ${{ steps.nix.outputs.linux }}
-      nix_mac: ${{ steps.nix.outputs.mac }}
       gate: ${{ steps.areas.outputs.gate }}
-      swift: ${{ steps.areas.outputs.swift }}
-      ios: ${{ steps.areas.outputs.ios }}
-      ios_scripts: ${{ steps.areas.outputs.ios_scripts }}
       web: ${{ steps.areas.outputs.web }}
       nixos_vm: ${{ steps.areas.outputs.nixos_vm }}
     steps:
@@ -63,10 +59,7 @@ jobs:
           for name in devshell checks vm; do
             have "nix-Linux-$name-$KEY" || linux=false
           done
-          mac=true
-          have "nix-macOS-ios-tools-$KEY" || mac=false
           echo "linux=$linux" | tee -a "$GITHUB_OUTPUT"
-          echo "mac=$mac" | tee -a "$GITHUB_OUTPUT"
 
       - name: Changed areas
         id: areas
@@ -120,6 +113,7 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
         with:
           diagnostic-endpoint: ""
+          source-tag: v3.24.5
       - name: Nix store cache
         id: cache
         uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
@@ -137,36 +131,6 @@ jobs:
           NAME: ${{ matrix.name }}
         run: scripts/ci-nix-seed.sh "$NAME"
 
-  nix-cache-mac:
-    needs: changes
-    if: ${{ !cancelled() && github.event_name != 'merge_group' && (needs.changes.result != 'success' || (needs.changes.outputs.nix_mac != 'true' && needs.changes.outputs.ios != 'false')) }}
-    runs-on: macos-26
-    permissions:
-      actions: write
-      contents: read
-    timeout-minutes: 16
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
-        with:
-          diagnostic-endpoint: ""
-      - name: Nix store cache
-        id: cache
-        uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
-        with:
-          primary-key: nix-${{ runner.os }}-ios-tools-${{ hashFiles('flake.lock', 'flake.nix') }}
-          lookup-only: true
-          gc-max-store-size: "0"
-          purge: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-          purge-prefixes: nix-${{ runner.os }}-ios-tools-
-          purge-created: 0
-          purge-primary-key: never
-      - name: Build what the cache holds
-        if: ${{ steps.cache.outputs.hit-primary-key != 'true' }}
-        run: scripts/ci-nix-seed.sh ios-tools
-
   nix-eval:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.gate != 'false') }}
@@ -179,6 +143,7 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
         with:
           diagnostic-endpoint: ""
+          source-tag: v3.24.5
       - name: nix flake check --no-build
         run: nix flake check --no-build
 
@@ -197,6 +162,7 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
         with:
           diagnostic-endpoint: ""
+          source-tag: v3.24.5
       - name: Checks Nix store cache
         uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
         with:
@@ -223,6 +189,7 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
         with:
           diagnostic-endpoint: ""
+          source-tag: v3.24.5
       - name: Devshell Nix store cache
         uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
         with:
@@ -266,6 +233,7 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
         with:
           diagnostic-endpoint: ""
+          source-tag: v3.24.5
       - name: Devshell Nix store cache
         uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
         with:
@@ -293,6 +261,7 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
         with:
           diagnostic-endpoint: ""
+          source-tag: v3.24.5
           extra-conf: |
             system-features = nixos-test benchmark big-parallel kvm
       - name: VM Nix store cache
@@ -315,6 +284,7 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
         with:
           diagnostic-endpoint: ""
+          source-tag: v3.24.5
       - name: Devshell Nix store cache
         uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
         with:
@@ -356,6 +326,7 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
         with:
           diagnostic-endpoint: ""
+          source-tag: v3.24.5
 
       - name: gitleaks
         run: >-
@@ -376,112 +347,6 @@ jobs:
       - name: Comment lint
         run: nix shell --inputs-from . nixpkgs#bun --command scripts/check-comments.sh
 
-  ios-tools:
-    needs: [changes, nix-cache-mac]
-    if: ${{ !cancelled() && github.event_name != 'merge_group' && (needs.changes.result != 'success' || needs.changes.outputs.ios != 'false') }}
-    concurrency:
-      group: ci-mac-ios-tools-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main' || github.run_id }}
-      cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    runs-on: macos-26
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Select the newest Xcode
-        run: |
-          xcode="$(find /Applications -maxdepth 1 -name 'Xcode*.app' | sort -V | tail -n1)"
-          sudo xcode-select -s "$xcode"
-          xcodebuild -version
-          swift --version
-
-      - name: HasalaKit tests (macOS)
-        run: swift test --package-path ios/HasalaKit
-
-      - name: Design tokens are generated from design/tokens/paper-tokens.json
-        run: swift ios/tools/tokens/generate.swift --check
-
-      - name: HasalaCore tool pins equal ios/HasalaCore/Package.resolved
-        run: ios/scripts/check-tool-pins.sh
-
-      - name: No Swift file references in the project (synchronized folders only)
-        run: |
-          if grep -q 'lastKnownFileType = sourcecode.swift' ios/Hasala.xcodeproj/project.pbxproj; then
-            echo "::error::ios/Hasala.xcodeproj lists Swift files; every target root must be a synchronized folder"
-            exit 1
-          fi
-
-      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
-        with:
-          diagnostic-endpoint: ""
-      - name: Mac Nix store cache
-        uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
-        with:
-          primary-key: nix-${{ runner.os }}-ios-tools-${{ hashFiles('flake.lock', 'flake.nix') }}
-          save: false
-
-      - name: Project matches ios/project.yml (XcodeGen 2.46.0, AT-01)
-        run: |
-          xcodegen="$(nix build .#xcodegen --no-link --print-out-paths)/bin/xcodegen"
-          XCODEGEN="$xcodegen" ios/scripts/generate-project.sh --check
-
-      - name: Release script tests (build numbers, keys, prechecks, inspection; offline)
-        run: ios/scripts/tests/run.sh
-
-      - name: Release script tests in the Nix devShell (GNU coreutils first)
-        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.ios_scripts != 'false' }}
-        run: ios/scripts/tests/devshell_test.sh
-
-      - name: shellcheck the iOS scripts
-        run: >-
-          nix shell --inputs-from . nixpkgs#shellcheck --command
-          shellcheck -S warning ios/scripts/*.sh ios/scripts/tests/*.sh
-
-  swift:
-    needs: changes
-    if: ${{ !cancelled() && github.event_name != 'merge_group' && (needs.changes.result != 'success' || needs.changes.outputs.swift != 'false') }}
-    concurrency:
-      group: ci-mac-swift-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main' || github.run_id }}
-      cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    runs-on: macos-26
-    timeout-minutes: 32
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Toolchain
-        run: sw_vers && xcodebuild -version && swift --version
-
-      - name: SwiftPM repository cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/Library/Caches/org.swift.swiftpm/repositories
-          key: spm-${{ runner.os }}-${{ hashFiles('ios/HasalaCore/Package.resolved') }}
-          restore-keys: spm-${{ runner.os }}-
-
-      - name: swift test
-        working-directory: ios/HasalaCore
-        run: swift test --disable-automatic-resolution --explicit-target-dependency-import-check error
-
-      - name: swift test (outlook-trust-check)
-        working-directory: ios/HasalaCore/Tools/OutlookTrustCheck
-        run: swift test --disable-automatic-resolution --explicit-target-dependency-import-check error
-
-      - name: Build for iOS (simulator and device)
-        working-directory: ios/HasalaCore
-        run: >-
-          xcodebuild -scheme HasalaCore-Package
-          -destination 'generic/platform=iOS Simulator' -destination 'generic/platform=iOS'
-          -derivedDataPath "$RUNNER_TEMP/dd" -disableAutomaticPackageResolution
-          -quiet build
-
-      - name: Import rules and grep lints
-        run: ios/scripts/check-imports.sh && ios/scripts/check-forbidden.sh
-
   web:
     needs: [changes, nix-cache]
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.web != 'false') }}
@@ -494,6 +359,7 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
         with:
           diagnostic-endpoint: ""
+          source-tag: v3.24.5
       - name: Devshell Nix store cache
         uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
         with:
@@ -547,6 +413,7 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
         with:
           diagnostic-endpoint: ""
+          source-tag: v3.24.5
       - name: Devshell Nix store cache
         uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
         with:
@@ -584,7 +451,7 @@ jobs:
           retention-days: 14
 
   ci-ok:
-    needs: [changes, gate, selftest, nix-eval, nix-build, vuln, secrets, swift, ios-tools]
+    needs: [changes, gate, selftest, nix-eval, nix-build, vuln, secrets]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     permissions:
@@ -615,7 +482,7 @@ jobs:
         run: scripts/ci-budget.sh changes gate selftest nix-eval nix-build vuln secrets
 
   budget:
-    needs: [changes, nix-cache, nix-cache-mac, nix-eval, nix-build, gate, selftest, nixos-vm, vuln, secrets, ios-tools, swift, web, web-lighthouse]
+    needs: [changes, nix-cache, nix-eval, nix-build, gate, selftest, nixos-vm, vuln, secrets, web, web-lighthouse]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions:

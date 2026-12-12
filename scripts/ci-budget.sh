@@ -6,7 +6,6 @@ budget() {
 	changes) echo 30 ;;
 	secrets) echo 75 ;;
 	nix-cache) echo 240 ;;
-	nix-cache-mac) echo 480 ;;
 	nix-eval) echo 150 ;;
 	nix-build) echo 180 ;;
 	gate) echo 300 ;;
@@ -15,8 +14,6 @@ budget() {
 	nixos-vm) echo 240 ;;
 	web) echo 120 ;;
 	web-lighthouse) echo 180 ;;
-	swift) echo 960 ;;
-	ios-tools) echo 1080 ;;
 	*) return 1 ;;
 	esac
 }

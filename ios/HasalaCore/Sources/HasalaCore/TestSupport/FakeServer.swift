@@ -87,6 +87,7 @@ public final class FakeServer: Transport, @unchecked Sendable {
     let code: String
     let nonce: Data
     var claimed = false
+    var open = false
   }
 
   struct StepUpChallenge {
@@ -126,6 +127,8 @@ public final class FakeServer: Transport, @unchecked Sendable {
     var logGeneration: Int64 = 1
     var minIOSBuild = 0
     var opVersionCeiling: Int?
+    var signupMode: String?
+    var openAccountLimit: Int?
     var uploads = 0
     var pullLimitOverride: Int?
     var misreportedEmail: [UserID: String?] = [:]
@@ -163,6 +166,13 @@ public final class FakeServer: Transport, @unchecked Sendable {
 
   public func setLogGeneration(_ g: Int64) { state.withLock { $0.logGeneration = g } }
   public func setOpVersionCeiling(_ c: Int?) { state.withLock { $0.opVersionCeiling = c } }
+
+  public func setSignupMode(_ mode: String?, openAccountLimit: Int? = nil) {
+    state.withLock {
+      $0.signupMode = mode
+      $0.openAccountLimit = openAccountLimit
+    }
+  }
 
   public func setPullLimit(_ n: Int?) { state.withLock { $0.pullLimitOverride = n } }
 
@@ -271,11 +281,11 @@ public final class FakeServer: Transport, @unchecked Sendable {
   func handle(_ r: APIRequest, route: String) -> APIResponse {
     switch route {
     case "GET /api/v1/meta":
-      let (g, m, c) = state.withLock { ($0.logGeneration, $0.minIOSBuild, $0.opVersionCeiling) }
+      let (g, m, c, mode) = state.withLock { ($0.logGeneration, $0.minIOSBuild, $0.opVersionCeiling, $0.signupMode) }
       return Self.ok(
         MetaResponse(
           rp_id: Self.rpID, min_ios_build: m, gmail_watch_topic: nil, outlook_notification_url: nil,
-          outlook_lifecycle_url: nil, log_generation: g, server_time: nil, op_version_ceiling: c))
+          outlook_lifecycle_url: nil, log_generation: g, server_time: nil, op_version_ceiling: c, signup: mode))
     case "POST /api/v1/auth/signup/begin": return signupBegin(r)
     case "POST /api/v1/auth/signup/verify": return signupVerify(r)
     case "POST /api/v1/auth/passkey/register/begin": return registerBegin(r)

@@ -1,3 +1,4 @@
+import CoreAuth
 import Foundation
 import Observation
 
@@ -110,6 +111,31 @@ final class SignupModel {
     path.append(route)
   }
 
+  private(set) var openSignup = false
+  private(set) var startingSignup = false
+
+  var sendsInvite: Bool { !openSignup || path.contains(.invite) || path.contains(.inviteReady) }
+
+  var offersInviteCode: Bool { openSignup && !sendsInvite }
+
+  private var sentInvite: String? { sendsInvite ? inviteCode?.value : nil }
+
+  func getStarted() async {
+    guard !startingSignup else { return }
+    startingSignup = true
+    defer { startingSignup = false }
+    let before = path
+    let mode = await account.signupMode()
+    guard path == before else { return }
+    openSignup = mode == .open
+    failure = nil
+    path = [openSignup ? .aboutYou : .invite]
+  }
+
+  func haveInviteCode() {
+    go(.invite)
+  }
+
   func back() {
     failure = nil
     if !path.isEmpty { path.removeLast() }
@@ -169,10 +195,10 @@ final class SignupModel {
 
   var aboutYouReady: Bool { !displayName.trimmingCharacters(in: .whitespaces).isEmpty && !email.isEmpty }
 
-  var linkProvesAddress: Bool { inviteFromLink && linkKey != nil }
+  var linkProvesAddress: Bool { sendsInvite && inviteFromLink && linkKey != nil }
 
   private func reusableTicket(now: Date) -> SignupTicket? {
-    guard let t = ticket, let invite = inviteCode, ticketInvite == invite.value, !t.isExpired(now: now),
+    guard let t = ticket, !(sendsInvite && inviteCode == nil), ticketInvite == sentInvite, !t.isExpired(now: now),
       t.email == AccountFields.email(email), t.displayName == AccountFields.displayName(displayName)
     else { return nil }
     return t
@@ -180,7 +206,7 @@ final class SignupModel {
 
   var emailConfirmed: Bool {
     if let t = reusableTicket(now: .now) { return t.emailProven || emailVerified }
-    guard let t = ticket, t.emailProven, linkProvesAddress, ticketInvite == inviteCode?.value else { return false }
+    guard let t = ticket, t.emailProven, linkProvesAddress, ticketInvite == sentInvite else { return false }
     return t.email == AccountFields.email(email)
   }
 
@@ -198,7 +224,14 @@ final class SignupModel {
   func submitAboutYou() async {
     nameError = AccountFields.displayName(displayName) == nil ? AuthFailure.badName.message : nil
     emailError = AccountFields.email(email) == nil ? AuthFailure.badEmail.message : nil
-    guard nameError == nil, emailError == nil, let invite = inviteCode else { return }
+    guard nameError == nil, emailError == nil else { return }
+    let invite: InviteCode?
+    if sendsInvite {
+      guard let code = inviteCode else { return }
+      invite = code
+    } else {
+      invite = nil
+    }
     if let t = reusableTicket(now: .now) {
       go(t.emailProven || emailVerified ? .method : .verifyEmail)
       return
@@ -206,10 +239,10 @@ final class SignupModel {
     busy = true
     defer { busy = false }
     do {
-      let t = try await account.beginSignup(code: invite, linkKey: linkProvesAddress ? linkKey : nil, email: email,
-                                            displayName: displayName)
+      let t = try await account.beginSignup(code: invite, linkKey: invite != nil && linkProvesAddress ? linkKey : nil,
+                                            email: email, displayName: displayName)
       ticket = t
-      ticketInvite = invite.value
+      ticketInvite = invite?.value
       clearPastedLink()
       emailVerified = false
       codeUsedUp = false
@@ -223,11 +256,19 @@ final class SignupModel {
         go(.verifyEmail)
       }
     } catch .notInvited {
+      if invite == nil {
+        openSignup = false
+        failure = nil
+        path = [.invite]
+        return
+      }
       failure = .notInvited
       if path.contains(.inviteReady) {
         path = [.invite]
+      } else if let i = path.lastIndex(of: .invite) {
+        path = Array(path.prefix(through: i))
       } else {
-        path.removeAll { $0 == .aboutYou }
+        path = [.invite]
       }
     } catch {
       failure = error
@@ -439,14 +480,14 @@ final class SignupModel {
 
   private func startAgain() {
     clearPastedLink()
-    let reason: AuthFailure = phraseSeen ? .signupExpiredPhrase : .signupExpired
+    let reason: AuthFailure = phraseSeen ? .signupExpiredPhrase : ticketInvite == nil ? .signupExpiredNoInvite : .signupExpired
     phrase = nil
     phraseRevealed = false
     phraseSeen = false
     ticket = nil
     emailVerified = false
     codeUsedUp = false
-    if let about = path.firstIndex(of: .aboutYou) { path = Array(path.prefix(through: about)) }
+    if let about = path.lastIndex(of: .aboutYou) { path = Array(path.prefix(through: about)) }
     failure = reason
   }
 }

@@ -63,6 +63,7 @@ case "\$1" in
 migrate) exit 0 ;;
 serve)
 	cat "\$HASALA_HEADROOM_PATH/owner.pid" >"$work/owner-seen" 2>/dev/null || echo none >"$work/owner-seen"
+	echo "\${HASALA_SIGNUP:-unset}" >"$work/signup-seen"
 	if [ "\${STUB_SERVE:-dies}" = healthy ]; then
 		exec /usr/bin/python3 -I "$work/listener.py" "\${HASALA_HTTP_LISTEN##*:}"
 	fi
@@ -124,6 +125,26 @@ wait "$run_owner" || true
 if [[ "$(cat "$work/owner-seen" 2>/dev/null)" == "$run_owner" ]]; then pass "the cluster names the run that owns it"; else bad "owner.pid says '$(cat "$work/owner-seen" 2>/dev/null)', the run was $run_owner"; fi
 if grep -qE -- '-D .+/pgtest-[^/]+/data ' "$work/pg_ctl-calls"; then pass "the cluster has the shape the gate's reaper looks for"; else
 	bad "pg_ctl started $(head -n 1 "$work/pg_ctl-calls")"
+fi
+
+rm -f "$work/signup-seen"
+run STUB_SERVE=dies
+if [[ "$(cat "$work/signup-seen" 2>/dev/null)" == invite ]]; then pass "hasalad runs in invite mode by default"; else
+	bad "hasalad saw HASALA_SIGNUP='$(cat "$work/signup-seen" 2>/dev/null)' by default"
+fi
+
+rm -f "$work/signup-seen"
+run STUB_SERVE=dies HASALA_E2E_SIGNUP=open
+if [[ "$(cat "$work/signup-seen" 2>/dev/null)" == open ]]; then pass "HASALA_E2E_SIGNUP=open reaches hasalad"; else
+	bad "hasalad saw HASALA_SIGNUP='$(cat "$work/signup-seen" 2>/dev/null)' with HASALA_E2E_SIGNUP=open"
+fi
+
+rm -f "$work/signup-seen"
+run STUB_SERVE=dies HASALA_E2E_SIGNUP=waitlist
+if [[ "$rc" == 2 ]] && said "want invite or open" && [[ ! -e "$work/signup-seen" ]]; then
+	pass "an unknown sign-up mode stops before anything starts"
+else
+	bad "HASALA_E2E_SIGNUP=waitlist: exit $rc"
 fi
 
 exit "$fail"

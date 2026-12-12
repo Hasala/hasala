@@ -45,6 +45,7 @@ type Passkeys struct {
 	Now    func() time.Time
 	Record func(purgeledger.Entry)
 	Hold   purgeledger.HoldFunc
+	Signup SignupPolicy
 }
 
 func (p *Passkeys) now() time.Time {
@@ -124,6 +125,11 @@ func (p *Passkeys) BeginRegistration(ctx context.Context, signupID string, autho
 	if err := addressFree(ctx, p.Pool, s); err != nil {
 		return "", nil, nil, err
 	}
+	if len(s.InviteHash) == 0 {
+		if err := p.Signup.room(ctx, p.Pool); err != nil {
+			return "", nil, nil, err
+		}
+	}
 	handle, err := randBytes(userHandleBytes)
 	if err != nil {
 		return "", nil, nil, err
@@ -190,7 +196,7 @@ func (p *Passkeys) FinishRegistrationSession(ctx context.Context, ceremonyID str
 	if err != nil {
 		return Registered{}, err
 	}
-	if err := createAccountTx(ctx, tx, s, c.UserHandle, now); err != nil {
+	if err := createAccountTx(ctx, tx, s, c.UserHandle, now, p.Signup); err != nil {
 		return Registered{}, err
 	}
 	if err := insertCredential(ctx, tx, storedCredential{UserID: s.UserID, UserHandle: c.UserHandle,

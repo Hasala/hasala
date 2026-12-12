@@ -33,7 +33,7 @@ final class StubPhraseAccount: AccountService {
   func makeRecoveryPhrase() throws(AuthFailure) -> RecoveryPhrase { phrase }
 
   var profile: AccountProfile? { mock.profile }
-  func beginSignup(code: InviteCode, linkKey: String?, email: String, displayName: String)
+  func beginSignup(code: InviteCode?, linkKey: String?, email: String, displayName: String)
     async throws(AuthFailure) -> SignupTicket
   { try await mock.beginSignup(code: code, linkKey: linkKey, email: email, displayName: displayName) }
   func verifySignupEmail(_ ticket: SignupTicket, code: String) async throws(AuthFailure) {

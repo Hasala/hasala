@@ -21,6 +21,7 @@ type MetaResponse struct {
 	OutlookNotificationURL *string `json:"outlook_notification_url"`
 	OutlookLifecycleURL    *string `json:"outlook_lifecycle_url"`
 	LogGeneration          int     `json:"log_generation"`
+	Signup                 string  `json:"signup"`
 	ServerTime             string  `json:"server_time"`
 }
 
@@ -61,6 +62,7 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 		OutlookNotificationURL: notify,
 		OutlookLifecycleURL:    life,
 		LogGeneration:          gen,
+		Signup:                 s.Signup.Mode(),
 		ServerTime:             s.now().UTC().Truncate(time.Second).Format(time.RFC3339),
 	})
 }

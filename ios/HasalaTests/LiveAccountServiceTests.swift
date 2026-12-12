@@ -36,8 +36,8 @@ struct LiveAccountServiceTests {
 
   static func signUp(_ server: MiniHasalad, _ env: AccountEnvironment) async throws -> (LiveAccountService, [String]) {
     let a = LiveAccountService(env: env)
-    let ticket = try await a.beginSignup(
-      code: try #require(InviteCode(invite)), linkKey: nil, email: email, displayName: "Maya Rahman")
+    let code = try #require(InviteCode(invite))
+    let ticket = try await a.beginSignup(code: code, linkKey: nil, email: email, displayName: "Maya Rahman")
     #expect(!ticket.emailProven)
     try await a.verifySignupEmail(ticket, code: try #require(server.lastCode))
     let phrase = try a.makeRecoveryPhrase()
@@ -768,6 +768,7 @@ struct LiveAccountServiceTests {
 
   @Test(arguments: [
     (403, "not_invited", AuthFailure.notInvited),
+    (403, "signup_full", .signupFull),
     (400, "bad_name", .badName),
     (400, "bad_email", .badEmail),
     (403, "password_rejected", .wrongCredentials),

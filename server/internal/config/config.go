@@ -165,6 +165,11 @@ func writeGenerationFile(path, body string) error {
 }
 
 const (
+	SignupInvite = "invite"
+	SignupOpen   = "open"
+)
+
+const (
 	ProxyNone       = "none"
 	ProxyCloudflare = "cloudflare"
 )
@@ -177,6 +182,8 @@ type AuthConfig struct {
 	SessionMax              time.Duration `toml:"session_max"`
 	InviteTTL               time.Duration `toml:"invite_ttl"`
 	PasswordHashConcurrency int           `toml:"password_hash_concurrency"`
+	Signup                  string        `toml:"signup"`
+	SignupMaxAccounts       int           `toml:"signup_max_accounts"`
 	AuthKeyFile             string        `toml:"-"`
 	SaltKeyFile             string        `toml:"-"`
 }
@@ -310,6 +317,8 @@ func defaults() Config {
 			SessionMax:              2160 * time.Hour,
 			InviteTTL:               336 * time.Hour,
 			PasswordHashConcurrency: 1,
+			Signup:                  SignupInvite,
+			SignupMaxAccounts:       100,
 		},
 		Headroom: HeadroomConfig{
 			FloorBytes: 8_000_000_000,
@@ -431,6 +440,10 @@ func applyEnv(c *Config, lookup func(string) (string, bool)) error {
 	var conc = int64(c.Auth.PasswordHashConcurrency)
 	integer("HASALA_PASSWORD_HASH_CONCURRENCY", &conc)
 	c.Auth.PasswordHashConcurrency = int(conc)
+	str("HASALA_SIGNUP", &c.Auth.Signup)
+	var maxAccounts = int64(c.Auth.SignupMaxAccounts)
+	integer("HASALA_SIGNUP_MAX_ACCOUNTS", &maxAccounts)
+	c.Auth.SignupMaxAccounts = int(maxAccounts)
 	str("HASALA_AUTH_KEY_FILE", &c.Auth.AuthKeyFile)
 	str("HASALA_SALT_KEY_FILE", &c.Auth.SaltKeyFile)
 
@@ -598,6 +611,14 @@ func (c Config) validateAuth(prod bool) error {
 	}
 	if a.PasswordHashConcurrency < 1 || a.PasswordHashConcurrency > 8 {
 		return fmt.Errorf("auth.password_hash_concurrency is %d: want 1–8", a.PasswordHashConcurrency)
+	}
+	switch a.Signup {
+	case SignupInvite, SignupOpen:
+	default:
+		return fmt.Errorf("auth.signup is %q (HASALA_SIGNUP): want %q or %q", a.Signup, SignupInvite, SignupOpen)
+	}
+	if a.SignupMaxAccounts < 1 {
+		return fmt.Errorf("auth.signup_max_accounts is %d (HASALA_SIGNUP_MAX_ACCOUNTS): want at least 1", a.SignupMaxAccounts)
 	}
 	return nil
 }

@@ -64,15 +64,22 @@ public struct RegisteredPasskey: @unchecked Sendable {
 
 public enum AccountCreation {
   public static func beginSignup(
-    _ env: AccountEnvironment, inviteCode: String, email: String, displayName: String, inviteLinkKey: String?
+    _ env: AccountEnvironment, inviteCode: String?, email: String, displayName: String, inviteLinkKey: String?
   ) async throws(CeremonyError) -> Signup {
-    guard let code = AuthInput.inviteCode(inviteCode) else { throw .badInviteCode }
+    let code: String
+    if let inviteCode {
+      guard let valid = AuthInput.inviteCode(inviteCode) else { throw .badInviteCode }
+      code = valid
+    } else {
+      code = ""
+    }
     let emailNorm: String
     do { emailNorm = try EmailNorm.normalize(email) } catch { throw .badEmail }
     guard case .success(let name) = DisplayName.validate(displayName) else { throw .badName }
     let r = try await apiStep { () async throws(APIError) in
       try await env.client.signupBegin(
-        SignupBeginRequest(inviteCode: code, email: emailNorm, displayName: name, inviteLinkKey: inviteLinkKey))
+        SignupBeginRequest(
+          inviteCode: code, email: emailNorm, displayName: name, inviteLinkKey: inviteCode == nil ? nil : inviteLinkKey))
     }
     guard let user = UserID(r.user_id) else { throw .badResponse("signup user_id") }
     let salt = try b64(r.salt, "signup salt")
@@ -81,6 +88,19 @@ public enum AccountCreation {
     return Signup(
       id: r.signup_id, userID: user, emailNorm: emailNorm, displayName: name, emailProven: r.email_proven,
       serverSalt: salt, nonce: nonce)
+  }
+
+  public static func signupMode(_ env: AccountEnvironment, within limit: Duration = .seconds(3)) async -> SignupMode {
+    await withTaskGroup(of: SignupMode?.self) { group in
+      group.addTask { (try? await env.client.meta())?.signupMode ?? .invite }
+      group.addTask {
+        try? await Task.sleep(for: limit)
+        return nil
+      }
+      let first = await group.next() ?? nil
+      group.cancelAll()
+      return first ?? .invite
+    }
   }
 
   public static func verifySignup(_ env: AccountEnvironment, _ s: Signup, code: String) async throws(CeremonyError) {

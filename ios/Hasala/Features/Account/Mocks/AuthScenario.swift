@@ -1,4 +1,5 @@
 #if HASALA_MOCKS
+  import CoreAuth
   import Foundation
   import HasalaMocks
   import HasalaModels
@@ -44,6 +45,8 @@
     case mayaEmpty
     case mayaOne
     case mayaHuge
+
+    static let signupArgument = "-HasalaSignup"
 
     static func fromLaunchArguments(_ arguments: [String]) -> AuthScenario? {
       guard let i = arguments.firstIndex(of: "-HasalaScenario"), i + 1 < arguments.count else { return nil }
@@ -142,6 +145,13 @@
       func services(_ account: MockAccountService) -> AccountServices {
         account.passkeyPRF = !arguments.contains("-HasalaPasskeyNoPRF")
         account.passkeySynced = !arguments.contains("-HasalaPasskeyNotSynced")
+        switch arguments.launchValue(after: signupArgument) {
+        case "open": account.mode = .open
+        case "full":
+          account.mode = .open
+          account.full = true
+        default: break
+        }
         return AccountServices(
           account: account, mailbox: mailbox, setup: setup,
           notifications: MockNotificationPermission(answered: !fresh), hasPasscode: { scenario != .noPasscode },

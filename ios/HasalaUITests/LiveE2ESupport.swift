@@ -6,6 +6,7 @@ struct LiveE2EEnvironment {
   let stateDir: URL
   let invite: String?
   let device: String
+  let signup: String
 
   static func current() throws -> LiveE2EEnvironment {
     let env = ProcessInfo.processInfo.environment
@@ -24,7 +25,7 @@ struct LiveE2EEnvironment {
     return LiveE2EEnvironment(
       api: api, mailDir: URL(fileURLWithPath: mail, isDirectory: true),
       stateDir: URL(fileURLWithPath: state, isDirectory: true), invite: value("HASALA_E2E_INVITE"),
-      device: value("HASALA_E2E_DEVICE") ?? "A")
+      device: value("HASALA_E2E_DEVICE") ?? "A", signup: value("HASALA_E2E_SIGNUP") ?? "invite")
   }
 }
 

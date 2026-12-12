@@ -24,6 +24,8 @@ session_idle = "720h"
 session_max = "2160h"
 invite_ttl = "336h"
 password_hash_concurrency = 1
+signup = "invite"
+signup_max_accounts = 100
 
 [headroom]
 path = "/var/lib/postgresql" # example; required by serve: the database's filesystem

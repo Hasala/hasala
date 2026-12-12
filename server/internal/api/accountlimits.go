@@ -57,6 +57,7 @@ func (s *Server) EnableAccounts(keys *authkeys.Keys, gate *authkeys.Gate, mailer
 	}
 	if s.Passkeys != nil {
 		s.Passkeys.Mail = mailer
+		s.Passkeys.Signup = s.Signup
 		if s.Passkeys.StepUp == nil {
 			s.Passkeys.StepUp = s.StepUp
 		}
@@ -77,7 +78,7 @@ func (s *Server) EnableAccounts(keys *authkeys.Keys, gate *authkeys.Gate, mailer
 		}
 	}
 	s.Accounts = &auth.Accounts{Pool: s.Pool, Keys: keys, Gate: gate, Sessions: s.Sessions, Passkeys: s.Passkeys,
-		StepUp: s.StepUp, Mail: mailer, Now: s.Now, Record: s.recordRestore, Hold: s.holdRestore}
+		StepUp: s.StepUp, Mail: mailer, Now: s.Now, Record: s.recordRestore, Hold: s.holdRestore, Signup: s.Signup}
 }
 
 func (s *Server) limited(h http.HandlerFunc, ls ...*Limiter) http.HandlerFunc {

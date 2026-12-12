@@ -1,7 +1,7 @@
 ---
 title: "Beta Terms of Use"
 description: "The terms for using the invite-only Hasala beta: what to expect, what we ask of you, and the limits of what we can promise."
-lastUpdated: 2026-11-05
+lastUpdated: 2026-12-10
 status: "final"
 plainWords: "Hasala is an experimental, invite-only beta. It's free while the beta runs. It changes often and can break, your data can be lost or reset, and we can change, pause or end the beta at any time, so don't rely on it as your only record of your money. It isn't financial advice, and we provide it as is. Keep your recovery phrase safe, use Hasala only for your own money, and don't try to break or misuse it. You can leave and delete your account at any time."
 ---
@@ -28,7 +28,7 @@ By creating a Hasala account or using the beta, you agree to these terms and to 
 
 ### Invite-only
 
-Hasala is in a private beta. You need access to the beta on Apple's TestFlight and a Hasala invite code to create an account. Invite codes are personal. Please don't share or sell them. We decide who is invited, and we may limit the number of testers.
+Hasala is in a private beta. You need access to the beta on Apple's TestFlight to create an account. For now you don't also need a Hasala invite code, but we may ask for one again, and we may limit the number of accounts. Invite codes are personal. Please don't share or sell them. We decide who is invited, and we may limit the number of testers.
 
 ### What a beta means
 

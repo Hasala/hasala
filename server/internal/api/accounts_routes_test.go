@@ -70,6 +70,19 @@ func (h *harness) passwordSignup(keys *authkeys.Keys, fake *mail.Fake, addr stri
 
 func (h *harness) passwordSignupWith(keys *authkeys.Keys, fake *mail.Fake, addr, code string) pwAccount {
 	h.t.Helper()
+	sb := h.verifiedSignup(fake, addr, code)
+	w, a := h.passwordRegister(sb, addr)
+	wantStatus(h.t, w, http.StatusCreated)
+	out := decodeJSON[WriterSessionResponse](h.t, w)
+	if out.WriterID != a.device.WriterID || out.UserID != sb.UserID {
+		h.t.Fatalf("password/register answered %+v", out)
+	}
+	a.token, a.user = out.SessionToken, out.UserID
+	return a
+}
+
+func (h *harness) verifiedSignup(fake *mail.Fake, addr, code string) SignupBeginResponse {
+	h.t.Helper()
 	w := h.req("POST", "/api/v1/auth/signup/begin", "", SignupBeginRequest{InviteCode: code, Email: addr, DisplayName: "Maya Rahman"})
 	wantStatus(h.t, w, http.StatusOK)
 	sb := decodeJSON[SignupBeginResponse](h.t, w)
@@ -78,6 +91,11 @@ func (h *harness) passwordSignupWith(keys *authkeys.Keys, fake *mail.Fake, addr,
 	}
 	wantStatus(h.t, h.req("POST", "/api/v1/auth/signup/verify", "", SignupVerifyRequest{SignupID: sb.SignupID,
 		Code: lastCodeTo(h.t, fake, addr)}), http.StatusNoContent)
+	return sb
+}
+
+func (h *harness) passwordRegister(sb SignupBeginResponse, addr string) (*httptest.ResponseRecorder, pwAccount) {
+	h.t.Helper()
 	salt, _ := base64.StdEncoding.DecodeString(sb.Salt)
 	nonce, _ := base64.StdEncoding.DecodeString(sb.Nonce)
 	a := pwAccount{addr: addr, s: authtest.Stretch("correct horse battery staple", salt, addr), device: authtest.NewDevice(h.t)}
@@ -85,19 +103,13 @@ func (h *harness) passwordSignupWith(keys *authkeys.Keys, fake *mail.Fake, addr,
 	sh := sha256.Sum256(a.s)
 	b := a.acct.BuildBootstrap(h.t, a.device, addr, nonce, keyproto.AuthKindPassword, sh[:], nil, nil)
 	p := b.Payload
-	w = h.req("POST", "/api/v1/auth/password/register", "", PasswordRegisterRequest{SignupID: sb.SignupID, Verifier: b64(a.s),
+	w := h.req("POST", "/api/v1/auth/password/register", "", PasswordRegisterRequest{SignupID: sb.SignupID, Verifier: b64(a.s),
 		Bootstrap: BootstrapRequest{FormatVersion: 1, AMKCommitment: b64(p.AMKCommitment), AuthorityPubkey: b64(p.AuthorityPubkey),
 			RecoveryPubkey: b64(p.RecoveryPubkey), RecoveryWrap: b64(p.RecoveryWrap), PhraseBox: b64(p.PhraseBox),
 			EmailHash: b64(p.EmailHash), AuthKind: 2, AuthHash: b64(p.AuthHash),
 			Writer: BootstrapWriter{WriterID: a.device.WriterID, Alg: "ed25519", PubKey: b64(a.device.DWKPub()), DAKPubkey: b64(a.device.DAKPub())},
 			Nonce:  b64(b.Nonce), AuthoritySig: b64(b.AuthoritySig), RegistrationSig: b64(b.RegistrationSig)}})
-	wantStatus(h.t, w, http.StatusCreated)
-	out := decodeJSON[WriterSessionResponse](h.t, w)
-	if out.WriterID != a.device.WriterID || out.UserID != sb.UserID {
-		h.t.Fatalf("password/register answered %+v", out)
-	}
-	a.token, a.user = out.SessionToken, out.UserID
-	return a
+	return w, a
 }
 
 func (h *harness) passwordLogin(a pwAccount, s []byte) *httptest.ResponseRecorder {

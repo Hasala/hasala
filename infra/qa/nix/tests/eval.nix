@@ -548,6 +548,14 @@ let
       (c: c.tunnel.credentialsFile)
       (hasala { tunnel.credentialsFile = ./lib.nix; })
     ];
+    "signup that is neither invite nor open" = [
+      (c: c.signup)
+      (hasala { signup = "closed"; })
+    ];
+    "signupMaxAccounts of 0" = [
+      (c: c.signupMaxAccounts)
+      (hasala { signupMaxAccounts = 0; })
+    ];
   };
   typeErrorErrors = lib.concatLists (
     lib.mapAttrsToList (
@@ -670,6 +678,8 @@ let
     "HASALA_EMAIL_FROM_NAME"
     "HASALA_EMAIL_REPLY_TO"
     "HASALA_PASSWORD_HASH_CONCURRENCY"
+    "HASALA_SIGNUP"
+    "HASALA_SIGNUP_MAX_ACCOUNTS"
     "HASALA_PURGE_LEDGER_PATH"
     "HASALA_LOG_GENERATION_FILE"
     "HASALA_WEB_BASE_URL"
@@ -732,6 +742,9 @@ let
     ++ check (
       hasaladEnv.HASALA_TRUSTED_PROXY == "cloudflare"
     ) "AT-E3 hasalad behind the tunnel must trust cloudflare"
+    ++
+      check (hasaladEnv.HASALA_SIGNUP == "invite" && hasaladEnv.HASALA_SIGNUP_MAX_ACCOUNTS == "100")
+        "AT-E3 hasalad signup is ${hasaladEnv.HASALA_SIGNUP}/${hasaladEnv.HASALA_SIGNUP_MAX_ACCOUNTS}, want invite/100 by default"
     ++ check (
       hasaladEnv.HASALA_AUTH_KEY_FILE == "%d/auth-key"
     ) "AT-E3 HASALA_AUTH_KEY_FILE is not a credential path"

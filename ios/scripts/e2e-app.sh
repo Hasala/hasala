@@ -23,10 +23,19 @@ MAIL_PORT="${HASALA_E2E_MAIL_PORT:-18454}"
 SIGNING="${HASALA_E2E_SIGNING:-adhoc}"
 DEVICE_TYPE="${HASALA_E2E_DEVICE_TYPE:-com.apple.CoreSimulator.SimDeviceType.iPhone-17}"
 INVITES="${HASALA_E2E_INVITES:-3}"
+SIGNUP="${HASALA_E2E_SIGNUP:-invite}"
+case "$SIGNUP" in
+invite | open) ;;
+*)
+	echo "e2e-app: HASALA_E2E_SIGNUP is '$SIGNUP': want invite or open" >&2
+	exit 2
+	;;
+esac
 BUNDLE_ID=app.hasala.ios
 API="http://127.0.0.1:$PORT"
 
 ALL_TESTS=(test00_launch test01_pathB test02_pathA_secondDevice test03_rebind test04_delete test05_deletedElsewhere)
+[[ "$SIGNUP" == open ]] && ALL_TESTS+=(test06_openSignupNoCode)
 sim_for() {
 	case "$1" in
 	test02_pathA_secondDevice | test04_delete) echo B ;;
@@ -141,6 +150,7 @@ export HASALA_EMAIL_CF_ACCOUNT_ID=00000000000000000000000000000000
 export HASALA_EMAIL_API_TOKEN_FILE="$TMP/email.token"
 export HASALA_EMAIL_API_BASE_URL="http://127.0.0.1:$MAIL_PORT/client/v4"
 export HASALA_ADMIN_ACTOR=e2e
+export HASALA_SIGNUP="$SIGNUP"
 
 bun "$IOS/scripts/e2e/mail-capture.ts" --port "$MAIL_PORT" --dir "$MAIL" --token e2e >"$TMP/mail-capture.log" 2>&1 &
 MAIL_PID=$!
@@ -167,7 +177,7 @@ done
 	cat "$TMP/serve.log" >&2
 	exit 1
 }
-log "hasalad is up at $API ($(curl -fsS "$API/api/v1/healthz"))"
+log "hasalad is up at $API ($(curl -fsS "$API/api/v1/healthz")), sign-up: $SIGNUP"
 
 "$HASALAD" email test e2e-selftest@example.test >/dev/null
 for _ in $(seq 100); do
@@ -201,6 +211,7 @@ e2e-app: serving until Ctrl-C. For a run from Xcode, set these on the test actio
   TEST_RUNNER_HASALA_E2E_MAIL_DIR=$MAIL
   TEST_RUNNER_HASALA_E2E_STATE=$STATE
   TEST_RUNNER_HASALA_E2E_INVITE=$INVITE
+  TEST_RUNNER_HASALA_E2E_SIGNUP=$SIGNUP
 (other invites: $STATE/invites.txt)
 EOF
 	wait "$SERVER_PID"
@@ -208,7 +219,7 @@ EOF
 fi
 
 RUNTIME="${HASALA_E2E_RUNTIME:-$("$XCRUN" simctl list runtimes available |
-	grep -oE 'com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9-]+' | sort -V | tail -1)}"
+	grep -oE 'com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9]+(-[0-9]+)*$' | sort -V | tail -1)}"
 [[ -n "$RUNTIME" ]] || {
 	log "no iOS simulator runtime is installed"
 	exit 1
@@ -300,6 +311,7 @@ for t in "${TESTS[@]}"; do
 		TEST_RUNNER_HASALA_E2E_MAIL_DIR="$MAIL" \
 		TEST_RUNNER_HASALA_E2E_STATE="$STATE" \
 		TEST_RUNNER_HASALA_E2E_INVITE="$INVITE" \
+		TEST_RUNNER_HASALA_E2E_SIGNUP="$SIGNUP" \
 		TEST_RUNNER_HASALA_E2E_DEVICE="$which" \
 		"$XCODEBUILD" test-without-building -xctestrun "$XCTESTRUN" -destination "id=$sim" \
 		-only-testing:"HasalaUITests/LiveE2ETests/$t" -resultBundlePath "$TMP/results/$t.xcresult" \

@@ -184,6 +184,9 @@ func (s *Server) writeKeyErr(w http.ResponseWriter, r *http.Request, err error) 
 		}
 	}
 	switch {
+	case errors.Is(err, auth.ErrSignupFull):
+		writeErr(w, http.StatusForbidden, "signup_full", "Hasala is not taking new accounts right now.")
+		return
 	case errors.Is(err, auth.ErrBadName):
 		detail := "display_name: characters"
 		if errors.Is(err, auth.ErrBadNameLength) {

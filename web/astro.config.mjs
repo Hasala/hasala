@@ -63,7 +63,8 @@ export default defineConfig({
       name: 'Inter',
       cssVariable: '--font-inter',
       provider: fontProviders.local(),
-      fallbacks: ['system-ui', 'sans-serif'],
+      fallbacks: ['Inter Fallback', 'system-ui', 'sans-serif'],
+      optimizedFallbacks: false,
       display: 'swap',
       options: {
         variants: [

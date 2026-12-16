@@ -86,7 +86,7 @@ import { SITE } from '../../data/site';
   }
   .faq__summary {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 16px;
     padding-block: 20px;
     cursor: pointer;
@@ -107,6 +107,7 @@ import { SITE } from '../../data/site';
     flex-shrink: 0;
     width: 32px;
     height: 32px;
+    margin-top: -4px;
     border-radius: 999px;
     background: var(--neutral-100);
     transition:
@@ -162,11 +163,7 @@ import { SITE } from '../../data/site';
     display: none;
   }
   .faq__item[open] .faq__summary {
-    align-items: flex-start;
     padding-bottom: 8px;
-  }
-  .faq__item[open] .faq__toggle {
-    margin-top: -4px;
   }
   @media (min-width: 768px) {
     .faq__m {

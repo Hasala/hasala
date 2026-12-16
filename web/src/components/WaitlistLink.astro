@@ -62,6 +62,9 @@ const COPY = {
         <span data-label data-idle={COPY.button} data-busy={COPY.busy}>{COPY.button}</span>
       </button>
       <p class="wlink__status" role="status" aria-live="polite"></p>
+      <p class="wlink__status wlink__status--error wlink__missing" role="status">
+        This link isn’t complete. Open it again from our email, or copy the whole link into your browser.
+      </p>
       <p class="wlink__status wlink__status--error" data-no-script>This page needs JavaScript to read the link from our email. Turn it on and open the link again.</p>
       <a class="wlink__home" href="/" data-wlink-home>Back to the home page</a>
     </div>
@@ -104,6 +107,12 @@ const COPY = {
       status.textContent = text;
     };
     const show = (step: 'ask' | 'done' | 'expired'): void => {
+      document.documentElement.classList.remove('link-token', 'link-missing', 'link-done');
+      if (step === 'done') {
+        document.documentElement.classList.add('link-done');
+      } else if (step === 'ask') {
+        document.documentElement.classList.add('link-token');
+      }
       for (const el of root.querySelectorAll<HTMLElement>('[data-step]')) {
         el.hidden = el.dataset.step !== step;
       }
@@ -126,9 +135,12 @@ const COPY = {
       return;
     }
     if (arrival.step === 'incomplete') {
-      say(incomplete);
+      document.documentElement.classList.remove('link-token', 'link-done');
+      document.documentElement.classList.add('link-missing');
       return;
     }
+    document.documentElement.classList.remove('link-missing', 'link-done');
+    document.documentElement.classList.add('link-token');
     const { token } = arrival;
     button.hidden = false;
     button.addEventListener(
@@ -221,6 +233,22 @@ const COPY = {
   .wlink__card [hidden] {
     display: none !important;
   }
+  :global(html.js.link-token) .wlink__btn[hidden] {
+    display: inline-flex !important;
+  }
+  :global(html.js.link-done) .wlink__card [data-step='ask'] {
+    display: none !important;
+  }
+  :global(html.js.link-done) .wlink__card [data-step='done'] {
+    display: flex !important;
+  }
+  :global(html.js.link-done) .wlink__panel :global(.wl-coin .wl-coin-body) {
+    display: none;
+  }
+  :global(html.js.link-done) .wlink__panel :global(.wl-coin .wl-check),
+  :global(html.js.link-done) .wlink__panel :global(.wl-coin .wl-lip) {
+    opacity: 0.9;
+  }
   .wlink__card h1 {
     font-size: 30px;
     font-weight: 700;
@@ -258,6 +286,12 @@ const COPY = {
   }
   .wlink__status:empty {
     display: none;
+  }
+  .wlink__missing {
+    display: none;
+  }
+  :global(html.js.link-missing) .wlink__missing {
+    display: block;
   }
   .wlink__status[data-tone='error'],
   .wlink__status--error {

@@ -4,6 +4,7 @@ import Icon from '../components/Icon.astro';
 import WaitlistCoin from '../components/brand/WaitlistCoin.astro';
 import { SITE } from '../data/site';
 import { TURNSTILE_SITEKEY, WAITLIST_MODE } from '../lib/env';
+import { JOINED_ERR } from '../lib/inline-scripts.mjs';
 
 const byEmail = WAITLIST_MODE === 'email';
 const refusedWithoutScript = Boolean(TURNSTILE_SITEKEY);
@@ -22,6 +23,7 @@ const inviteMail = `mailto:${SITE.supportEmail}?subject=${encodeURIComponent('Ha
   path="/joined"
   noindex
 >
+  <script is:inline slot="head" set:html={JOINED_ERR} />
   <section class="joined">
     <div class="container-wide">
     {
@@ -121,6 +123,23 @@ const inviteMail = `mailto:${SITE.supportEmail}?subject=${encodeURIComponent('Ha
   .joined__card[hidden] {
     display: none;
   }
+  :global(html.joined-err) [data-joined-ok] {
+    display: none;
+  }
+  :global(html.joined-err) [data-joined-error] {
+    display: flex;
+  }
+  :global(html.joined-err) .joined__panel :global(.wl-check),
+  :global(html.joined-err) .joined__panel :global(.wl-lip) {
+    display: none;
+  }
+  :global(html.joined-err) .joined__panel :global(.wl-plate) {
+    fill: #fff;
+    fill-opacity: 0.16;
+  }
+  [data-joined-error-text] {
+    min-height: 46px;
+  }
   .joined__card {
     display: flex;
     flex-direction: column;
@@ -177,6 +196,9 @@ const inviteMail = `mailto:${SITE.supportEmail}?subject=${encodeURIComponent('Ha
     .joined__card p {
       font-size: 16px;
       line-height: 25px;
+    }
+    [data-joined-error-text] {
+      min-height: 50px;
     }
   }
 </style>

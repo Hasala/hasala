@@ -632,10 +632,10 @@ const jsonLd = {
   .prose h2 {
     counter-increment: section;
     position: relative;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 8px 10px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) 30px;
+    align-items: first baseline;
+    gap: 0 10px;
     margin-top: 20px;
     padding-top: 36px;
     border-top: 1px solid var(--neutral-200);
@@ -830,6 +830,7 @@ const jsonLd = {
   .anchor-copy {
     position: relative;
     display: inline-flex;
+    align-self: start;
     align-items: center;
     justify-content: center;
     width: 30px;
@@ -854,13 +855,19 @@ const jsonLd = {
   }
   .anchor-copy__note {
     position: absolute;
-    left: calc(100% + 10px);
+    right: 0;
+    bottom: calc(100% + 6px);
+    max-width: min(260px, 75vw);
+    overflow: hidden;
+    text-overflow: ellipsis;
     color: var(--text-secondary);
     font-family: var(--font-sans);
     font-size: 13px;
     font-weight: 400;
     letter-spacing: 0;
+    line-height: 18px;
     white-space: nowrap;
+    pointer-events: none;
   }
   .empty {
     display: flex;
@@ -934,8 +941,8 @@ const jsonLd = {
     .prose h2 {
       margin-top: 36px;
       padding-top: 48px;
-      align-items: center;
-      gap: 8px 12px;
+      grid-template-columns: 28px minmax(0, 1fr) 30px;
+      gap: 0 12px;
       font-size: 28px;
       line-height: 34px;
     }

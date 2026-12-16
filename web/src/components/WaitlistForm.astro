@@ -162,7 +162,7 @@ const named = (name: string): string | undefined => (byEmail ? undefined : name)
   .wl-card {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 8px;
     width: 100%;
     padding: 22px;
     border-radius: 26px;
@@ -195,7 +195,7 @@ const named = (name: string): string | undefined => (byEmail ? undefined : name)
   .field {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
   }
   .field[hidden] {
     display: none;
@@ -274,12 +274,14 @@ const named = (name: string): string | undefined => (byEmail ? undefined : name)
     display: flex;
     align-items: flex-start;
     gap: 8px;
+    min-height: 40px;
     color: var(--error);
     font-size: 14px;
     line-height: 20px;
   }
   .field__error[hidden] {
-    display: none;
+    display: flex;
+    visibility: hidden;
   }
   .field__error :global(.icon) {
     flex: none;
@@ -323,6 +325,9 @@ const named = (name: string): string | undefined => (byEmail ? undefined : name)
     height: 1px;
     overflow: hidden;
   }
+  .cf-turnstile {
+    min-height: 65px;
+  }
   .wl-submit {
     width: 100%;
     box-shadow: rgb(54 91 235 / 30%) 0 8px 20px;
@@ -331,14 +336,15 @@ const named = (name: string): string | undefined => (byEmail ? undefined : name)
     display: none;
   }
   .wl-status {
-    margin-top: -6px;
+    min-height: 20px;
     color: var(--text-secondary);
     font-size: 14px;
     line-height: 20px;
     text-align: center;
   }
   .wl-status:empty {
-    display: none;
+    display: block;
+    visibility: hidden;
   }
   .wl-status[data-tone='error'] {
     color: var(--error);
@@ -447,9 +453,12 @@ const named = (name: string): string | undefined => (byEmail ? undefined : name)
       --coin-w: 250px;
     }
     .wl-card {
-      gap: 20px;
+      gap: 10px;
       padding: 32px;
       border-radius: 32px;
+    }
+    .field__error {
+      min-height: 20px;
     }
     .wl-title {
       font-size: 24px;

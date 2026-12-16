@@ -1,6 +1,7 @@
 ---
 import Base from '../../layouts/Base.astro';
 import WaitlistLink from '../../components/WaitlistLink.astro';
+import { LINK_STATE } from '../../lib/inline-scripts.mjs';
 ---
 
 <Base
@@ -12,5 +13,6 @@ import WaitlistLink from '../../components/WaitlistLink.astro';
   footer={false}
   referrer="no-referrer"
 >
+  <script is:inline slot="head" set:html={LINK_STATE} />
   <WaitlistLink kind="confirm" />
 </Base>

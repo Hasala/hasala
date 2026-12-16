@@ -57,7 +57,11 @@ const TESTFLIGHT_OPEN = 'https://testflight.apple.com/';
               <input class="isteps__field" type="text" readonly aria-label="Your invite" data-copy-field hidden />
             </div>
             <button class="btn btn--subtle btn--sm isteps__btn" type="button" data-copy-code hidden>
-              <Icon name="copy" size={16} stroke={1.6} /><span></span>
+              <Icon name="copy" size={16} stroke={1.6} />
+              <span class="isteps__btn-labels">
+                <span data-copy-idle>Copy invite link</span>
+                <span data-copy-copied aria-hidden="true">Copied</span>
+              </span>
             </button>
           </div>
           <ol class="isteps__list" role="list">
@@ -169,9 +173,10 @@ const TESTFLIGHT_OPEN = 'https://testflight.apple.com/';
       }
     };
     field?.addEventListener('focus', () => field.select(), { signal });
-    const label = copy?.querySelector('span');
+    const label = copy?.querySelector<HTMLElement>('[data-copy-idle]');
     if (copy && label && navigator.clipboard) {
       label.textContent = idle;
+      delete copy.dataset.unavailable;
       copy.hidden = false;
       const reset = pageTimer(signal);
       const clipboard = inviteCopy(
@@ -183,10 +188,10 @@ const TESTFLIGHT_OPEN = 'https://testflight.apple.com/';
         async () => {
           reset.clear();
           if (await clipboard.copy()) {
-            label.textContent = 'Copied';
-            reset.set(() => (label.textContent = idle), COPIED_MS);
+            copy.dataset.copied = '';
+            reset.set(() => delete copy.dataset.copied, COPIED_MS);
           } else {
-            label.textContent = idle;
+            delete copy.dataset.copied;
           }
         },
         { signal },
@@ -202,6 +207,9 @@ const TESTFLIGHT_OPEN = 'https://testflight.apple.com/';
         );
       }
     } else {
+      if (copy) {
+        copy.dataset.unavailable = '';
+      }
       showManual(false);
     }
   };
@@ -348,6 +356,7 @@ const TESTFLIGHT_OPEN = 'https://testflight.apple.com/';
   .invite__code-chip {
     display: flex;
     flex-direction: column;
+    min-height: 40px;
     font-size: 14px;
     font-weight: 600;
     line-height: 20px;
@@ -356,6 +365,7 @@ const TESTFLIGHT_OPEN = 'https://testflight.apple.com/';
     display: none;
   }
   .invite__id {
+    min-height: 40px;
     overflow-wrap: anywhere;
   }
   .invite__code-chip code {
@@ -449,10 +459,27 @@ const TESTFLIGHT_OPEN = 'https://testflight.apple.com/';
   .isteps__btn {
     display: none;
   }
-  .isteps__btn[data-copy-code]:not([hidden]) {
+  .isteps__btn-labels {
+    display: inline-grid;
+    text-align: center;
+  }
+  .isteps__btn-labels > * {
+    grid-area: 1 / 1;
+  }
+  [data-copy-code]:not([data-copied]) [data-copy-copied] {
+    visibility: hidden;
+  }
+  [data-copy-code][data-copied] [data-copy-idle] {
+    visibility: hidden;
+  }
+  .isteps__btn[data-copy-code]:not([hidden]),
+  :global(html.js.has-code) .isteps__btn[data-copy-code]:not([data-unavailable]) {
     display: inline-flex;
     grid-column: 2;
     justify-self: start;
+  }
+  .isteps__btn[data-copy-code][data-unavailable] {
+    display: none;
   }
   .isteps__field {
     width: 100%;
@@ -533,6 +560,7 @@ const TESTFLIGHT_OPEN = 'https://testflight.apple.com/';
       flex-direction: row;
       align-items: center;
       gap: 10px;
+      min-height: 0;
       height: 36px;
       padding: 0 14px 0 8px;
       border-radius: var(--r-pill);
@@ -540,6 +568,13 @@ const TESTFLIGHT_OPEN = 'https://testflight.apple.com/';
       box-shadow: rgb(0 0 0 / 6%) 0 0 0 0.5px;
       font-size: 14px;
       line-height: 18px;
+    }
+    .invite__id {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 6px;
+      min-height: 0;
+      min-width: 268px;
     }
     .invite__badge {
       align-self: flex-start;
@@ -602,10 +637,15 @@ const TESTFLIGHT_OPEN = 'https://testflight.apple.com/';
       --btn-px: 18px;
       font-size: 15px;
     }
-    .isteps__btn[data-copy-code]:not([hidden]) {
+    .isteps__btn[data-copy-code]:not([hidden]),
+    :global(html.js.has-code) .isteps__btn[data-copy-code]:not([data-unavailable]) {
+      display: inline-flex;
       grid-column: auto;
     }
     .isteps__btn[hidden] {
+      display: none;
+    }
+    .isteps__btn[data-copy-code][data-unavailable] {
       display: none;
     }
     .invite__qr {
@@ -616,6 +656,11 @@ const TESTFLIGHT_OPEN = 'https://testflight.apple.com/';
     }
     .invite__qr[hidden] {
       display: none;
+    }
+    @media (pointer: fine) {
+      :global(html.js.has-code) .invite__qr[hidden] {
+        display: flex;
+      }
     }
     .invite__stage {
       position: absolute;

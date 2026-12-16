@@ -181,7 +181,7 @@ bun run --bun typecheck
 bun test
 ```
 
-`scripts/check.sh` runs the same steps. The tests use a fake `env.AI` and
+`scripts/test.sh assist` runs these tests. The tests use a fake `env.AI` and
 fake rate limiters. They do not use the network.
 
 ## Deployment (owner only)

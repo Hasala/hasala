@@ -13,5 +13,5 @@ HASALA_UPDATE_GOLDEN=1 swift test --package-path ios/HasalaCore --filter SMSExtr
 swift test --package-path ios/HasalaCore --filter SMSExtractGoldenTests
 ```
 
-Every file here is named `synthetic-*` (the fence in `scripts/check.sh` refuses any other
+Every file here is named `synthetic-*` (the fence in `scripts/check-leaks.sh` refuses any other
 name). Real texts are only in the private fixtures repository.

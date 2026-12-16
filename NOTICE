@@ -65,9 +65,8 @@ Swift packages
     Apache License 2.0 (LICENSES/Apache-2.0.txt)
 
 npm packages
-  The website (web/), its Lighthouse CI tooling (web/lighthouse/) and the
-  assist worker (infra/assist/) declare their dependencies in their
-  package.json and bun.lock files. They are installed at build time and are
+  The website (web/) and the assist worker (infra/assist/) declare their
+  dependencies in their package.json and bun.lock files. They are installed at build time and are
   not vendored here. The built site (web/dist, not committed) bundles code
   from three of the website's packages (vite comes in through astro) into the
   JavaScript it serves, all under the MIT License (LICENSES/MIT.txt):

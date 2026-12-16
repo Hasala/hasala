@@ -11,7 +11,7 @@ fi
 while IFS= read -r v; do unset "$v"; done < <(git rev-parse --local-env-vars 2>/dev/null)
 
 top="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
-if [ ! -f "$top/.githooks/pre-push" ] || [ ! -f "$top/scripts/pre-push.sh" ]; then
+if [ ! -f "$top/.githooks/pre-push" ]; then
 	exit 0
 fi
 

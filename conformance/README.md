@@ -1,9 +1,7 @@
 # conformance
 
-Shared fixtures. Each directory is one fixture set. The `CONFORMANCE` table in
-`scripts/check.sh` names the Go packages that check each set; the Swift port
-(`ios/HasalaCore/Tests/HasalaCoreConformanceTests`, CI's `swift` job) reads
-every set.
+Shared fixtures. Each directory is one fixture set checked by Go tests in
+`server/` and the Swift port (`ios/HasalaCore/Tests/HasalaCoreConformanceTests`).
 
 ## Golden files
 
@@ -59,12 +57,6 @@ entry) by hand, then run update mode.
 In `replay`, `expect.diagnostics` holds the TypeScript oracle's anomaly and
 unreadable text, for reference. Update mode keeps it when the state hash does
 not change, and drops it when the state changes.
-
-### The gate
-
-`scripts/check.sh` fails when a file under one of the nine sets changes on a
-branch with no change under `ios/HasalaCore/Tests`. In CI it compares with
-`HEAD^1`; locally, with the merge base of `origin/main`.
 
 ## Swift-written sets
 

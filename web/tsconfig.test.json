@@ -4,5 +4,5 @@
     "types": ["bun"]
   },
   "include": [".astro/types.d.ts", "src/**/*.test.ts"],
-  "exclude": ["dist", "node_modules", "lighthouse"]
+  "exclude": ["dist", "node_modules"]
 }

@@ -143,7 +143,12 @@ final class ReleaseSurfaceSetupTests: ReleaseSurfaceTestCase {
     setup.terminate()
 
     let review = launchRelease("textsWorking", waitForHome: false, screen: "review.texts")
-    XCTAssertTrue(el(review, "review.tab.pasteText").waitForExistence(timeout: 15), "Paste a bank text is missing")
+    XCTAssertTrue(el(review, "review.period").waitForExistence(timeout: 15), "Review did not show")
+    // With cards waiting, Paste a bank text is in the More menu; with none, it is a row under the message.
+    if !el(review, "review.tab.pasteText").waitForExistence(timeout: 3) {
+      tap(review, "review.more")
+      XCTAssertTrue(review.buttons["Paste a bank text"].waitForExistence(timeout: uiWait), "Paste a bank text is missing")
+    }
     review.terminate()
 
     let alerts = launchRelease("textsWorking", waitForHome: false, screen: "bankAlerts.texts")

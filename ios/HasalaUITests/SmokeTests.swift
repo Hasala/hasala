@@ -55,7 +55,7 @@ final class SmokeTests: XCTestCase {
     XCTAssertTrue(el(app, "projects.new").waitForExistence(timeout: uiWait))
     try audit(app)
     tabBar.buttons["Review"].tap()
-    XCTAssertTrue(el(app, "review.tab.count").waitForExistence(timeout: uiWait))
+    XCTAssertTrue(el(app, "review.period").waitForExistence(timeout: uiWait))
     try audit(app)
     tabBar.buttons["Activity"].tap()
     XCTAssertTrue(el(app, "activity.count").waitForExistence(timeout: uiWait))
@@ -118,7 +118,7 @@ final class SmokeTests: XCTestCase {
     let profile = app.buttons["header.profile"].firstMatch
     let search = app.buttons["header.search"].firstMatch
     let mark = app.images["Hasala"].firstMatch
-    for (tab, id) in [("Projects", "projects.new"), ("Review", "review.tab.count"), ("Activity", "activity.count")] {
+    for (tab, id) in [("Projects", "projects.new"), ("Review", "review.period"), ("Activity", "activity.count")] {
       tabBar.buttons[tab].tap()
       XCTAssertTrue(el(app, id).waitForExistence(timeout: uiWait))
       XCTAssertTrue(bell.isHittable, "\(tab) has no bell")
@@ -226,7 +226,7 @@ final class SmokeTests: XCTestCase {
     try audit(app, atLargeText: true)
 
     tabBar.buttons["Review"].tap()
-    XCTAssertTrue(el(app, "review.tab.count").waitForExistence(timeout: uiWait))
+    XCTAssertTrue(el(app, "review.period").waitForExistence(timeout: uiWait))
     attach(app, "AX5 · Review")
     try audit(app, atLargeText: true)
   }
@@ -238,7 +238,7 @@ final class SmokeTests: XCTestCase {
     attach(app, "Increase Contrast · Home")
     try audit(app)
     let tabBar = app.tabBars.firstMatch
-    for (tab, id) in [("Projects", "projects.new"), ("Review", "review.tab.count"), ("Activity", "activity.count")] {
+    for (tab, id) in [("Projects", "projects.new"), ("Review", "review.period"), ("Activity", "activity.count")] {
       tabBar.buttons[tab].tap()
       XCTAssertTrue(el(app, id).waitForExistence(timeout: uiWait))
       attach(app, "Increase Contrast · \(tab)")
@@ -349,8 +349,8 @@ final class SmokeTests: XCTestCase {
   @MainActor
   func testAPullOnEveryTabReturnsToTheTop() throws {
     let app = launch(scenario: "maya", arguments: ["-HasalaRefreshDelay", "8000", "-HasalaPullHold", "5000"])
-    let tabs = [("Home", "home.period"), ("Projects", "projects.new"), ("Review", "review.tab.count"),
-                ("Activity", "activity.period")]
+    // Review is left out: its deck does not scroll, and a pull there drags the top card.
+    let tabs = [("Home", "home.period"), ("Projects", "projects.new"), ("Activity", "activity.period")]
     for (tab, anchor) in tabs {
       app.tabBars.firstMatch.buttons[tab].tap()
       let mark = el(app, anchor)

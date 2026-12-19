@@ -88,7 +88,7 @@
 
     static func shell(
       _ tab: AppTab, home: [HomeRoute] = [], plan: [PlanRoute] = [], projects: [PlanRoute] = [],
-      activity: [ActivityRoute] = [], sheet: SheetRoute? = nil, cover: CoverRoute? = nil,
+      activity: [ActivityRoute] = [], sheet: SheetRoute? = nil, deck: ReviewRequest? = nil,
       profile: [ProfileRoute] = [], overProfile: SheetRoute? = nil,
       transaction: [TransactionRoute] = [], review: [ReviewRoute] = []
     ) -> @MainActor (MockGraph) -> Void {
@@ -100,9 +100,9 @@
         router.projects = projects
         router.activity = activity
         router.review = review
-        if sheet != nil || cover != nil {
+        if sheet != nil || deck != nil {
           router.pendingLaunch = PendingLaunch(
-            sheet: sheet, cover: cover, profile: profile, overProfile: overProfile, transaction: transaction)
+            sheet: sheet, review: deck, profile: profile, overProfile: overProfile, transaction: transaction)
         }
       }
     }

@@ -63,9 +63,13 @@ struct AppModelTests {
     #expect(app.period == before)
     #expect(app.reviewPeriod.isAllTime)
     #expect(app.reviewWindow == .all)
-    app.cover = nil
+    app.reviewOpened()
     #expect(app.reviewPeriod == before)
+    app.startReview(over: .allTime)
     app.startReview()
+    #expect(app.reviewPeriod == before)
+    app.startReview(over: .allTime)
+    app.period = before
     #expect(app.reviewPeriod == before)
   }
 
@@ -312,9 +316,9 @@ struct AppModelTests {
     router.popToRoot(.home)
     #expect(router.home.isEmpty && router.plan == [.category("dining")])
     router.sheet = .profile
-    router.cover = .review()
+    router.reviewRequest = .review()
     router.clearPresentation()
-    #expect(router.sheet == nil && router.cover == nil)
+    #expect(router.sheet == nil && router.reviewRequest == nil)
   }
 
   @Test func theReviewBadgeCountsTheQueue() {
@@ -322,9 +326,7 @@ struct AppModelTests {
     #expect(app.reviewCount == 6)
     app.perform(.categorize("lulu", "groceries", learnRule: false, project: nil))
     #expect(app.reviewCount == 5)
-    #expect(ReviewTabView.countLine(app.reviewCards.count) == "5 to sort · about a minute")
-    #expect(ReviewTabView.countLine(13) == "13 to sort · about 3 minutes")
-    #expect(ReviewTabView.countLine(0) == "Everything is sorted")
+    #expect(app.reviewCards.count == 5)
   }
 
   @Test func editsMadeAsOneGestureAreAllTakenBack() {

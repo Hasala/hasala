@@ -216,48 +216,27 @@ struct WidgetLinkRoutingTests {
     #expect(app.tab == .activity)
     app.open(.review)
     #expect(app.tab == .review)
-    #expect(app.cover == .review())
+    #expect(app.reviewRequest == .review())
     app.open(.home)
     #expect(app.tab == .home)
     #expect(app.router.home.isEmpty)
-    #expect(app.cover == nil)
+    #expect(app.reviewRequest == nil)
   }
 
-  @Test func theReviewLinkWaitsForAnOpenSheetToCloseBeforeItsCover() {
+  @Test func theReviewLinkClosesAnOpenSheetAndAsksForADeck() {
     let app = AppModel(store: InMemoryLedger())
     app.router.open(.notifications)
     app.open(.review)
     #expect(app.tab == .review)
     #expect(app.router.sheet == nil)
-    #expect(app.cover == nil)
-    app.open(.review)
-    #expect(app.cover == nil)
-    app.router.sheetDismissed()
-    #expect(app.cover == .review())
-    #expect(app.router.nextCover == nil)
+    #expect(app.reviewRequest == .review())
   }
 
-  @Test func aLaterPlaceDropsTheCoverThatWasWaiting() {
+  @Test func aLaterPlaceDropsTheDeckRequest() {
     let app = AppModel(store: InMemoryLedger())
-    app.router.open(.notifications)
     app.open(.review)
     app.open(.home)
-    app.router.sheetDismissed()
-    #expect(app.cover == nil)
-
-    app.router.open(.notifications)
-    app.open(.review)
-    app.router.open(.profile)
-    #expect(app.router.nextCover == nil)
-    #expect(app.router.sheet == .profile)
-    app.router.sheet = nil
-    app.router.sheetDismissed()
-    #expect(app.cover == nil)
-
-    app.router.open(.notifications)
-    app.open(.review)
-    app.router.clearPresentation()
-    #expect(app.router.nextCover == nil)
+    #expect(app.tab == .home && app.reviewRequest == nil)
   }
 
   @Test func aProjectLinkOpensThatProject() {
@@ -285,6 +264,6 @@ struct WidgetLinkRoutingTests {
     #expect(app.period == .month(YearMonth(2026, 9)))
     #expect(app.reviewCount == widget.toReview?.count)
     #expect(app.reviewCount == 6)
-    #expect(app.cover == .review())
+    #expect(app.reviewRequest == .review())
   }
 }

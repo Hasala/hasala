@@ -11,7 +11,7 @@ final class CloudSortUITests: XCTestCase {
     let card = el(app, "review.slot.importing")
     XCTAssertTrue(card.waitForExistence(timeout: 30))
     XCTAssertTrue(card.label.hasPrefix("Reading your mail, 312 so far. Start sorting."), card.label)
-    XCTAssertTrue(el(app, "review.tab.start").exists, "the import hid the queue")
+    XCTAssertTrue(el(app, "review.card").exists, "the import hid the queue")
     XCTAssertFalse(el(app, "review.sort.card").exists)
     XCTAssertFalse(el(app, "review.cloudSort").exists)
     attach(app, "Review · Reading your mail")
@@ -24,27 +24,37 @@ final class CloudSortUITests: XCTestCase {
     let card = el(app, "review.slot.importing")
     XCTAssertTrue(card.waitForExistence(timeout: 30))
     XCTAssertEqual(card.label, "Reading your mail, 312 so far. Transactions to sort show up here.")
-    XCTAssertTrue(el(app, "review.tab.empty").exists)
-    XCTAssertFalse(el(app, "review.tab.start").exists)
+    XCTAssertTrue(el(app, "review.done").exists)
+    XCTAssertFalse(el(app, "review.card").exists)
     attach(app, "Review · Reading your mail, nothing to sort")
     try audit(app)
   }
 
   @MainActor
-  func testTheUnreadRowShowsWithEverySlotCard() throws {
-    let cases: [(screen: String, phase: String?, slot: String)] = [
-      ("review.unread.ask", nil, "review.cloudSort"),
-      ("review.unread.importing", nil, "review.slot.importing"),
-      ("review.unread", "running", "review.tab.start"),
-      ("review.unread.empty", nil, "review.tab.empty"),
+  func testUnreadMailIsReachableWhateverShowsAboveTheStack() throws {
+    // Only one row shows above the stack. Under the ask or the import, unread mail is in the More menu.
+    let cases: [(screen: String, phase: String?, slot: String, asRow: Bool)] = [
+      ("review.unread.ask", nil, "review.cloudSort", false),
+      ("review.unread.importing", nil, "review.slot.importing", false),
+      ("review.unread", "running", "review.card", true),
+      ("review.unread.empty", nil, "review.done", true),
     ]
     for c in cases {
       let name = "\(c.screen) \(c.phase ?? "")"
       let app = launch(scenario: nil, screen: c.screen, arguments: c.phase.map { ["-HasalaCloudSortPhase", $0] } ?? [])
       XCTAssertTrue(el(app, c.slot).waitForExistence(timeout: 30), name)
       let row = el(app, "review.tab.unreadable")
-      XCTAssertTrue(row.exists, name)
-      XCTAssertTrue(row.label.contains("bank emails we couldn't read"), "\(name): \(row.label)")
+      if c.asRow {
+        XCTAssertTrue(row.exists, name)
+        XCTAssertTrue(row.label.contains("bank emails we couldn't read"), "\(name): \(row.label)")
+      } else {
+        XCTAssertFalse(row.exists, "\(name): two rows above the stack")
+        tap(app, "review.more")
+        // Menu items don't carry identifiers; find it by its words.
+        let item = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "bank emails we")).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: uiWait), name)
+        XCTAssertTrue(item.label.contains("bank emails we couldn't read"), "\(name): \(item.label)")
+      }
       app.terminate()
     }
   }
@@ -52,8 +62,8 @@ final class CloudSortUITests: XCTestCase {
   @MainActor
   func testTheUnreadRowAtTheLargestSizes() throws {
     let cases: [(screen: String, phase: String?, slot: String)] = [
-      ("review.unread.importing", nil, "review.slot.importing"),
-      ("review.unread", "running", "review.tab.start"),
+      ("review.unread", "running", "review.card"),
+      ("review.unread.empty", nil, "review.done"),
     ]
     for c in cases {
       let name = "\(c.screen) \(c.phase ?? "")"
@@ -63,7 +73,7 @@ final class CloudSortUITests: XCTestCase {
       XCTAssertTrue(el(app, c.slot).waitForExistence(timeout: 30), name)
       let row = el(app, "review.tab.unreadable")
       XCTAssertTrue(row.exists, name)
-      XCTAssertTrue(scroll(app, toShow: row), name)
+      XCTAssertTrue(row.isHittable, name)
       XCTAssertTrue(row.label.contains("bank emails we couldn't read"), "\(name): \(row.label)")
       attach(app, "AX3 · Review · Unread mail under \(name)")
       try audit(app, atLargeText: true)
@@ -76,8 +86,8 @@ final class CloudSortUITests: XCTestCase {
     for phase in ["off", "running", "busy", "done"] {
       let app = launch(scenario: "maya", arguments: ["-HasalaCloudSortPhase", phase])
       XCTAssertTrue(el(app, "home.hero.left").waitForExistence(timeout: 30), phase)
-      app.tabBars.firstMatch.buttons["Review"].tap()
-      XCTAssertTrue(el(app, "review.tab.start").waitForExistence(timeout: uiWait), phase)
+      openReviewTab(app)
+      XCTAssertTrue(el(app, "review.card").waitForExistence(timeout: uiWait), phase)
       XCTAssertFalse(el(app, "review.sort.card").exists, phase)
       XCTAssertFalse(el(app, "review.cloudSort").exists, phase)
       XCTAssertFalse(app.staticTexts["Sorting with Cloudflare AI"].exists, phase)
@@ -91,18 +101,15 @@ final class CloudSortUITests: XCTestCase {
   func testTheDeckHoldsNoCardBackWhileCloudflareSorts() throws {
     let app = launch(scenario: "maya", arguments: ["-HasalaCloudSortPhase", "running"])
     XCTAssertTrue(el(app, "home.hero.left").waitForExistence(timeout: 30))
-    app.tabBars.firstMatch.buttons["Review"].tap()
-    XCTAssertTrue(el(app, "review.tab.start").waitForExistence(timeout: uiWait))
-    let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'review.tab.row.'"))
-    let merchants = rows.allElementsBoundByIndex.map { $0.label.components(separatedBy: ", ")[0] }
-    XCTAssertEqual(merchants.count, 6, "\(merchants)")
-
-    tap(app, "review.tab.start")
+    openReviewTab(app)
+    XCTAssertTrue(el(app, "review.card").waitForExistence(timeout: uiWait))
     let position = el(app, "review.position")
     let card = el(app, "review.merchant")
-    for (i, merchant) in merchants.enumerated() {
+    var merchants: Set<String> = []
+    for i in 0..<6 {
       XCTAssertTrue(position.waitForLabel("\(i + 1) of 6"), position.label)
-      XCTAssertTrue(card.label.hasPrefix(merchant + ","), "card \(i + 1): \(card.label), the tab has \(merchant)")
+      let merchant = card.label.components(separatedBy: ", ")[0]
+      XCTAssertTrue(merchants.insert(merchant).inserted, "card \(i + 1) shows \(merchant) again")
       if i == 0 {
         XCTAssertFalse(el(app, "review.waitingForCloud").exists)
         attach(app, "Review deck · while Cloudflare AI sorts")
@@ -159,8 +166,8 @@ final class CloudSortUITests: XCTestCase {
     attach(app, "Profile · Merchant suggestions on")
 
     el(app, "profile.close").tap()
-    app.tabBars.firstMatch.buttons["Review"].tap()
-    XCTAssertTrue(el(app, "review.tab.start").waitForExistence(timeout: uiWait))
+    openReviewTab(app)
+    XCTAssertTrue(el(app, "review.card").waitForExistence(timeout: uiWait))
     XCTAssertFalse(el(app, "review.sort.card").exists)
 
     el(app, "header.profile").tap()

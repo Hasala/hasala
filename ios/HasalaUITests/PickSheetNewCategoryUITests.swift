@@ -8,20 +8,18 @@ final class PickSheetNewCategoryUITests: XCTestCase {
   }
 
   @MainActor
-  func openDeck(_ app: XCUIApplication, at id: String, file: StaticString = #filePath, line: UInt = #line) {
-    XCTAssertTrue(el(app, "home.hero.left").waitForExistence(timeout: 30), file: file, line: line)
-    app.tabBars.firstMatch.buttons["Review"].tap()
-    openRow(app, at: id, file: file, line: line)
-  }
+  static let alNoor = "bl-alnoor-t-2"
 
+  /// Launches the backlog with the Review tab's first deck starting at one card, and shows it.
   @MainActor
-  func openRow(_ app: XCUIApplication, at id: String, file: StaticString = #filePath, line: UInt = #line) {
-    XCTAssertTrue(el(app, "review.tab.start").waitForExistence(timeout: uiWait), file: file, line: line)
-    let row = el(app, "review.tab.row.\(id)")
-    XCTAssertTrue(row.waitForExistence(timeout: uiWait), "no row for \(id)", file: file, line: line)
-    XCTAssertTrue(scroll(app, toShow: row), "could not reach \(id)", file: file, line: line)
-    row.tap()
+  func launchDeck(
+    at id: String = PickSheetNewCategoryUITests.alNoor, arguments: [String] = [], file: StaticString = #filePath, line: UInt = #line
+  ) -> XCUIApplication {
+    let app = launch(scenario: "mayaBacklog", arguments: arguments + reviewStart(id))
+    XCTAssertTrue(el(app, "home.hero.left").waitForExistence(timeout: 30), file: file, line: line)
+    openReviewTab(app, file: file, line: line)
     XCTAssertTrue(el(app, "review.position").waitForLabel("1 of 30"), "the deck did not open at \(id)", file: file, line: line)
+    return app
   }
 
   @MainActor
@@ -34,8 +32,6 @@ final class PickSheetNewCategoryUITests: XCTestCase {
 
   @MainActor
   func openCategories(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
-    tap(app, "review.close", file: file, line: line)
-    XCTAssertTrue(el(app, "review.tab.count").waitForExistence(timeout: uiWait), file: file, line: line)
     app.buttons["header.profile"].firstMatch.tap()
     tap(app, "profile.rules", opening: "rules.segment", file: file, line: line)
     app.buttons["Categories"].firstMatch.tap()
@@ -60,8 +56,7 @@ final class PickSheetNewCategoryUITests: XCTestCase {
 
   @MainActor
   func testASwipeAddsACategoryAndSortsTheCardIntoIt() throws {
-    let app = launch(scenario: "mayaBacklog")
-    openDeck(app, at: "bl-alnoor-t-2")
+    let app = launchDeck()
     let merchant = el(app, "review.merchant")
     XCTAssertTrue(merchant.label.hasPrefix("Al Noor Trading"), merchant.label)
     swipeToNeed(app)
@@ -95,7 +90,7 @@ final class PickSheetNewCategoryUITests: XCTestCase {
 
   @MainActor
   func deckFrames(
-    _ app: XCUIApplication, _ ids: [String] = ["review.close", "review.position", "review.more", "review.period"],
+    _ app: XCUIApplication, _ ids: [String] = ["review.position", "review.more", "review.period"],
     file: StaticString = #filePath, line: UInt = #line
   ) -> [String: CGRect] {
     var frames: [String: CGRect] = [:]
@@ -109,8 +104,7 @@ final class PickSheetNewCategoryUITests: XCTestCase {
 
   @MainActor
   func testTheDeckStaysPutWhenTheNameFieldHasTheKeyboard() throws {
-    let app = launch(scenario: "mayaBacklog")
-    openDeck(app, at: "bl-alnoor-t-2")
+    let app = launchDeck()
     waitForStill(app)
     let atRest = deckFrames(app)
     swipeToNeed(app)
@@ -136,8 +130,7 @@ final class PickSheetNewCategoryUITests: XCTestCase {
 
   @MainActor
   func testAClashingNameShowsWhyAndWritesNothing() throws {
-    let app = launch(scenario: "mayaBacklog")
-    openDeck(app, at: "bl-alnoor-t-2")
+    let app = launchDeck()
     swipeToNeed(app)
     tap(app, "pick.newCategory", opening: "pick.newCategory.name")
     let name = el(app, "pick.newCategory.name")
@@ -166,16 +159,14 @@ final class PickSheetNewCategoryUITests: XCTestCase {
 
   @MainActor
   func testTransferAndMoneyInHaveNoNewCategoryRow() throws {
-    let app = launch(scenario: "mayaBacklog")
-    openDeck(app, at: "bl-alnoor-t-2")
+    var app = launchDeck()
     tap(app, "review.pill.transfer", opening: "pick.close")
     XCTAssertTrue(app.staticTexts["Transfer · which one?"].exists)
     XCTAssertFalse(el(app, "pick.newCategory").exists)
     tap(app, "pick.close")
     XCTAssertTrue(el(app, "pick.close").waitForNonExistence(timeout: uiWait))
 
-    tap(app, "review.close")
-    openRow(app, at: "bl-ts-refund")
+    app = launchDeck(at: "bl-ts-refund")
     tap(app, "review.pill.need", opening: "pick.close")
     XCTAssertTrue(app.staticTexts["Need · which one?"].exists)
     XCTAssertFalse(el(app, "pick.newCategory").exists)
@@ -183,8 +174,7 @@ final class PickSheetNewCategoryUITests: XCTestCase {
 
   @MainActor
   func testTheFormPassesTheAccessibilityAudit() throws {
-    let app = launch(scenario: "mayaBacklog")
-    openDeck(app, at: "bl-alnoor-t-2")
+    let app = launchDeck()
     swipeToNeed(app)
     try audit(app, overSheet: true)
     tap(app, "pick.newCategory", opening: "pick.newCategory.name")
@@ -198,8 +188,7 @@ final class PickSheetNewCategoryUITests: XCTestCase {
 
   @MainActor
   func testTheFormReadsAtTheLargestTextSizes() throws {
-    let app = launch(scenario: "mayaBacklog", arguments: Self.largeText)
-    openDeck(app, at: "bl-alnoor-t-2")
+    let app = launchDeck(arguments: Self.largeText)
     tap(app, "review.pill.need", opening: "pick.close")
     let row = el(app, "pick.newCategory")
     XCTAssertTrue(row.waitForExistence(timeout: uiWait))
@@ -236,8 +225,7 @@ final class PickSheetNewCategoryUITests: XCTestCase {
 
   @MainActor
   func testTheRefusalReadsAtTheLargestTextSizes() throws {
-    let app = launch(scenario: "mayaBacklog", arguments: Self.largeText)
-    openDeck(app, at: "bl-alnoor-t-2")
+    let app = launchDeck(arguments: Self.largeText)
     tap(app, "review.pill.need", opening: "pick.close")
     let row = el(app, "pick.newCategory")
     XCTAssertTrue(row.waitForExistence(timeout: uiWait))

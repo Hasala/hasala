@@ -78,6 +78,9 @@ The Review tab shows the period row (#177), the count line, Start, the list of w
 payments, the unread-mail row, the mail import card and the one-time Cloudflare AI ask.
 Nothing else.
 
+*Changed 2026-12-19: the Review tab is now the deck itself, with no Start and no list. See
+[review-tab-deck.md](review-tab-deck.md).*
+
 ### The bank's spelling decides the merchant
 
 `MerchantGroup.key` and the bundled dictionary decide which merchant a payment belongs to

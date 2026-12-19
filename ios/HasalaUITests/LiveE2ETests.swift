@@ -91,7 +91,7 @@ final class LiveE2ETests: LiveE2ECase {
     continueAfterFailure = false
 
     app.tabBars.firstMatch.buttons["Review"].tap()
-    tap(app, "review.tab.start")
+    XCTAssertTrue(el(app, "review.card").waitForExistence(timeout: 15), "the Review tab did not show the deck")
     let position = el(app, "review.position")
     XCTAssertTrue(waitForLabel(position, containing: "1 of 6", timeout: 15),
                   "the deck reads '\(position.exists ? position.label : "nothing")'")
@@ -100,9 +100,9 @@ final class LiveE2ETests: LiveE2ECase {
     tap(app, "pick.transfer")
     XCTAssertTrue(waitForLabel(position, containing: "2 of 6", timeout: 15), "the card was not sorted")
     attach(app, "Review · one sorted")
-    tap(app, "review.close")
-    XCTAssertTrue(waitForLabel(el(app, "review.tab.count"), containing: MayaSample.afterOneSorted, timeout: 15),
-                  "the Review tab does not say '\(MayaSample.afterOneSorted)'")
+    app.tabBars.firstMatch.buttons["Activity"].tap()
+    XCTAssertTrue(app.staticTexts[MayaSample.afterOneSorted].waitForExistence(timeout: 15),
+                  "Activity does not say '\(MayaSample.afterOneSorted)'")
 
     XCTAssertTrue(try waitForUpload(after: uploaded), "B's sort was not uploaded")
   }

@@ -152,7 +152,7 @@
         steps(deck)
         if !keepsToast { app.dismissToast() }
       }
-      shell(.review, cover: .scriptedReview(start: card, script: script))(graph)
+      shell(.review, deck: .scriptedReview(start: card, script: script))(graph)
     }
   }
 #endif

@@ -39,9 +39,9 @@ final class AppModel {
     get { router.sheet }
     set { router.sheet = newValue }
   }
-  var cover: CoverRoute? {
-    get { router.cover }
-    set { router.cover = newValue }
+  var reviewRequest: ReviewRequest? {
+    get { router.reviewRequest }
+    set { router.reviewRequest = newValue }
   }
   var refreshWork: (@MainActor () async -> Void)? {
     get { sync.work }
@@ -53,6 +53,7 @@ final class AppModel {
 
   private var toastTask: Task<Void, Never>?
   @ObservationIgnored private var toastWindow: ToastWindow?
+  @ObservationIgnored private var toastRun: (() -> Void)?
   @ObservationIgnored private var offScreen = false
   @ObservationIgnored var toastNow: @MainActor () -> ContinuousClock.Instant = { ContinuousClock.now }
   @ObservationIgnored var toastSleep: @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
@@ -168,6 +169,7 @@ final class AppModel {
     set {
       let p = shown(newValue)
       chosenPeriod = p == .month(store.now.date.yearMonth) ? nil : p
+      reviewPeriodOverride = nil
     }
   }
 
@@ -181,7 +183,7 @@ final class AppModel {
   }
 
   var reviewPeriod: Period {
-    guard router.cover != nil, let reviewPeriodOverride else { return period }
+    guard let reviewPeriodOverride else { return period }
     return shown(reviewPeriodOverride)
   }
 
@@ -302,8 +304,17 @@ final class AppModel {
     show(Toast(disc: icon.map { .note($0) } ?? .done, title: title))
   }
 
+  /// A toast that asks one thing; its button runs `run`.
+  func ask(_ title: String, action: String, _ run: @escaping () -> Void) {
+    show(Toast(disc: .done, title: title, actionTitle: action))
+    toastRun = run
+  }
+
   func toastAction() {
-    if let toast, let undo = toast.undo {
+    if let run = toastRun {
+      dismissToast()
+      run()
+    } else if let toast, let undo = toast.undo {
       store.undo(undo)
       for token in toast.earlier { store.undo(token) }
       dismissToast()
@@ -315,6 +326,7 @@ final class AppModel {
   }
 
   func dismissToast() {
+    toastRun = nil
     toastTask?.cancel()
     toast = nil
   }
@@ -333,16 +345,26 @@ final class AppModel {
 
   func open(_ txn: TxnID) { router.open(.transaction(txn)) }
 
-  func startReview(at card: TxnID? = nil, afterSheetCloses: Bool = false) {
+  /// Shows the Review tab with a fresh deck, at `card` when given.
+  func startReview(at card: TxnID? = nil) {
     reviewPeriodOverride = nil
-    let route = CoverRoute.review(start: card)
-    if afterSheetCloses { router.nextCover = route } else { cover = route }
+    showReview(.review(start: card))
   }
 
+  /// Shows the Review tab with a deck over `preset`, leaving the chosen period as it is.
   func startReview(over preset: PeriodPreset) {
     reviewPeriodOverride = preset.period(today: store.now.date.yearMonth, earliest: earliestMonth)
-    cover = .review()
+    showReview(.review())
   }
+
+  private func showReview(_ request: ReviewRequest) {
+    router.review = []
+    router.reviewRequest = request
+    router.tab = .review
+  }
+
+  /// The Review tab showed with no request: its deck covers the chosen period again.
+  func reviewOpened() { reviewPeriodOverride = nil }
 
   static func message(for error: ActionError) -> String {
     switch error {
@@ -358,6 +380,7 @@ final class AppModel {
   }
 
   private func show(_ t: Toast) {
+    toastRun = nil
     toast = t
     AccessibilityNotification.Announcement(Self.announcement(for: t)).post()
     let dwell = Self.dwell(lasting: t.undo?.batch == true, voiceOver: UIAccessibility.isVoiceOverRunning)

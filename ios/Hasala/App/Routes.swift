@@ -96,14 +96,12 @@ enum SheetRoute: Hashable, Identifiable {
   }
 }
 
-enum CoverRoute: Hashable, Identifiable {
+/// A request to restart the Review tab's deck, taken by the tab when it shows.
+enum ReviewRequest: Hashable {
   case review(start: TxnID? = nil)
   #if HASALA_MOCKS
     case scriptedReview(start: TxnID, script: ReviewScript)
   #endif
-
-  enum Kind { case review }
-  var id: Kind { .review }
 }
 
 struct ProjectStarter: Hashable {

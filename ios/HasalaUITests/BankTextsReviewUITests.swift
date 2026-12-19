@@ -9,7 +9,7 @@ final class BankTextsReviewUITests: XCTestCase {
   func testUnreadTextsAreListedWithTheirCopyPastedDismissedAndAddedByHand() throws {
     let app = launch(scenario: "mayaTexts")
     XCTAssertTrue(el(app, "home.hero.left").waitForExistence(timeout: 15))
-    app.tabBars.firstMatch.buttons["Review"].tap()
+    openReviewTab(app)
     let line = el(app, "review.tab.unreadTexts")
     XCTAssertTrue(line.waitForExistence(timeout: uiWait))
     XCTAssertTrue(line.label.contains("2 bank texts we couldn't read"), line.label)
@@ -48,23 +48,18 @@ final class BankTextsReviewUITests: XCTestCase {
   @MainActor
   func testUnreadTextsAtTheLargestTextSize() throws {
     let app = launch(scenario: "mayaTexts", arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
-    XCTAssertTrue(app.tabBars.firstMatch.buttons["Review"].waitForExistence(timeout: 15))
-    app.tabBars.firstMatch.buttons["Review"].tap()
+    openReviewTab(app)
     tap(app, "review.tab.unreadTexts", opening: "unreadTexts.row.unread-text-dib")
     try audit(app, atLargeText: true)
   }
 
   @MainActor
   func testAMailThatMayRepeatATextNamesItAndArchives() throws {
-    let app = launch(scenario: "mayaTexts")
+    let app = launch(scenario: "mayaTexts", arguments: reviewStart("mail-twin"))
     XCTAssertTrue(el(app, "home.hero.left").waitForExistence(timeout: 15))
-    app.tabBars.firstMatch.buttons["Review"].tap()
-    let row = el(app, "review.tab.row.mail-twin")
-    XCTAssertTrue(row.waitForExistence(timeout: uiWait))
-    XCTAssertTrue(row.label.contains("Same as a text? · you decide"), row.label)
-    XCTAssertTrue(el(app, "review.tab.row.text-transfer").label.contains("Same as a text? · you decide"))
-    tap(app, "review.tab.row.mail-twin", opening: "review.sameText")
+    openReviewTab(app)
     let strip = el(app, "review.sameText")
+    XCTAssertTrue(strip.waitForExistence(timeout: uiWait), "the deck did not open at mail-twin")
     XCTAssertEqual(strip.label, "This may be the same payment as a bank text from DIB on 9 October.")
     XCTAssertTrue(el(app, "review.samePayment").isHittable)
     XCTAssertTrue(el(app, "review.keepText").isHittable)
@@ -86,10 +81,10 @@ final class BankTextsReviewUITests: XCTestCase {
 
   @MainActor
   func testKeepBothInAboutThisAlertAnswersTheCard() throws {
-    let app = launch(scenario: "mayaTexts")
+    let app = launch(scenario: "mayaTexts", arguments: reviewStart("mail-twin"))
     XCTAssertTrue(el(app, "home.hero.left").waitForExistence(timeout: 15))
-    app.tabBars.firstMatch.buttons["Review"].tap()
-    tap(app, "review.tab.row.mail-twin", opening: "review.sameText")
+    openReviewTab(app)
+    XCTAssertTrue(el(app, "review.sameText").waitForExistence(timeout: uiWait), "the deck did not open at mail-twin")
     XCTAssertFalse(el(app, "review.pill.want").exists)
     tap(app, "review.reason.may_repeat", opening: "reason.sort")
     tap(app, "reason.sort")
@@ -99,7 +94,7 @@ final class BankTextsReviewUITests: XCTestCase {
 
   @MainActor
   func testKeepBothOnTheTransactionAnswersTheCard() throws {
-    let app = launch(scenario: "mayaTexts")
+    let app = launch(scenario: "mayaTexts", arguments: reviewStart("mail-twin"))
     XCTAssertTrue(el(app, "home.hero.left").waitForExistence(timeout: 15))
     app.tabBars.firstMatch.buttons["Activity"].tap()
     tap(app, "txn.mail-twin", opening: "txn.reviewReason.may_repeat")
@@ -108,17 +103,17 @@ final class BankTextsReviewUITests: XCTestCase {
     XCTAssertTrue(el(app, "reason.sort").waitForNonExistence(timeout: uiWait))
     tap(app, "txn.close")
     XCTAssertTrue(el(app, "txn.close").waitForNonExistence(timeout: uiWait))
-    app.tabBars.firstMatch.buttons["Review"].tap()
-    tap(app, "review.tab.row.mail-twin", opening: "review.pill.want")
+    openReviewTab(app)
+    XCTAssertTrue(el(app, "review.pill.want").waitForExistence(timeout: uiWait))
+    XCTAssertTrue(el(app, "review.merchant").label.contains("Sample Grocer"), el(app, "review.merchant").label)
     XCTAssertFalse(el(app, "review.sameText").exists)
   }
 
   @MainActor
   func testSamePaymentOnTheCardArchivesIt() throws {
-    let app = launch(scenario: "mayaTexts")
+    let app = launch(scenario: "mayaTexts", arguments: reviewStart("mail-twin"))
     XCTAssertTrue(el(app, "home.hero.left").waitForExistence(timeout: 15))
-    app.tabBars.firstMatch.buttons["Review"].tap()
-    tap(app, "review.tab.row.mail-twin", opening: "review.samePayment")
+    openReviewTab(app)
     tap(app, "review.samePayment")
     XCTAssertTrue(app.staticTexts["Archived"].waitForExistence(timeout: uiWait))
     XCTAssertFalse(el(app, "review.merchant").label.contains("Sample Grocer"))

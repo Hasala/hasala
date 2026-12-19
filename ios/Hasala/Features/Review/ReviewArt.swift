@@ -71,40 +71,6 @@ struct MerchantMonogram: View {
   }
 }
 
-struct CardStackArt: View {
-  var body: some View {
-    ZStack(alignment: .topLeading) {
-      card.opacity(0.7)
-        .rotationEffect(.degrees(8), anchor: .topLeading)
-        .offset(x: 14, y: 0)
-      card
-        .rotationEffect(.degrees(-4), anchor: .topLeading)
-        .offset(x: 8, y: 6)
-      RoundedRectangle(cornerRadius: 10, style: .continuous)
-        .fill(HColor.white)
-        .frame(width: 52, height: 44)
-        .shadow(color: .black.opacity(0.14), radius: 4, y: 2)
-        .overlay(alignment: .leading) {
-          VStack(alignment: .leading, spacing: 4) {
-            Capsule().fill(Color(HRGBA(0xC9, 0xC9, 0xCF, 1))).frame(width: 22, height: 4)
-            Capsule().fill(HColor.textPrimary).frame(width: 30, height: 6)
-          }
-          .padding(.leading, 8)
-        }
-        .offset(x: 10, y: 12)
-    }
-    .frame(width: 72, height: 60, alignment: .topLeading)
-    .accessibilityHidden(true)
-  }
-
-  private var card: some View {
-    RoundedRectangle(cornerRadius: 10, style: .continuous)
-      .fill(HColor.white)
-      .frame(width: 52, height: 44)
-      .shadow(color: .black.opacity(0.12), radius: 1.5, y: 1)
-  }
-}
-
 struct ReviewDeckArt: View {
   var body: some View {
     ZStack(alignment: .topLeading) {

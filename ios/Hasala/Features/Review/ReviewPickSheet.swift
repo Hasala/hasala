@@ -5,12 +5,12 @@ import SwiftUI
 struct ReviewPickSheet: View {
   let model: any ReviewDeckModel
   let pick: ReviewPick
-  let sort: (CategoryID, Bool, ProjectID?) -> Void
-  let create: (String, Glyph, Bool, ProjectID?) -> String?
+  let sort: (CategoryID, Bool) -> Void
+  let create: (String, Glyph, Bool) -> String?
   var merge: (() -> Void)? = nil
 
-  @State private var project: ProjectID?
   @State private var alwaysUse = false
+  @State private var showsAll = false
   @State private var contentHeight: CGFloat?
   @State private var formOffer: CountsAsOption?
   @State private var saved = false
@@ -22,9 +22,12 @@ struct ReviewPickSheet: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(\.dynamicTypeSize) private var typeSize
 
-  private var options: [CategoryOption] { model.options(for: pick.choice, card: pick.card.id) }
-  private var projectChoices: [ProjectChoice] { model.projects(for: pick.card.id) }
-  private var showsProjects: Bool { !projectChoices.isEmpty && pick.choice != .transfer }
+  /// Most used first, the suggestion ahead of them: the first few are tiles, the rest wait under More.
+  private var options: [CategoryOption] { model.ranked(for: pick.choice, card: pick.card.id) }
+  private static let tileCount = 4
+  private var tiled: [CategoryOption] { typeSize.isAccessibilitySize ? [] : Array(options.prefix(Self.tileCount)) }
+  private var rest: [CategoryOption] { Array(options.dropFirst(tiled.count)) }
+  private var listsRest: Bool { showsAll || tiled.isEmpty || rest.count <= 1 }
   private var newCategory: CountsAsOption? { model.newCategory(for: pick.choice, card: pick.card.id) }
 
   var body: some View {
@@ -36,9 +39,11 @@ struct ReviewPickSheet: View {
           } else {
             header
             if let duplicate = pick.card.copyLine, merge != nil { keepsBothNote(duplicate) }
-            if showsProjects { projects }
+            if !tiled.isEmpty { tiles }
+            if !rest.isEmpty {
+              if listsRest { list(rest) } else { moreRow }
+            }
             if canAlwaysUse { ruleRow }
-            list
             if let newCategory { newCategoryRow(newCategory) }
           }
         }
@@ -47,6 +52,7 @@ struct ReviewPickSheet: View {
         .padding(.bottom, 28)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         .hAnimation(.sheetContent, value: creating)
+        .hAnimation(.sheetContent, value: showsAll)
         .id(Self.top)
       }
       .onChange(of: creating) { proxy.scrollTo(Self.top, anchor: .top) }
@@ -70,7 +76,6 @@ struct ReviewPickSheet: View {
   }
 
   private static let top = "pick.top"
-  private static let chipsInView = 2
 
   private var creating: Bool { formOffer != nil }
 
@@ -81,12 +86,13 @@ struct ReviewPickSheet: View {
   private var reach: Int { canAlwaysUse ? model.reach(pick.card.id) : 0 }
 
   private var estimatedHeight: CGFloat {
-    let n = CGFloat(options.count)
-    let projects: CGFloat = showsProjects ? 70 + 20 : 0
+    let tileRows = CGFloat((tiled.count + 1) / 2)
+    let tilesHeight = tileRows * 96 + max(0, tileRows - 1) * 10
+    let n: CGFloat = rest.isEmpty ? 0 : (listsRest ? CGFloat(rest.count) : 1)
     let rule: CGFloat = canAlwaysUse ? 20 + 52 : 0
     let note: CGFloat = pick.card.copyLine != nil && merge != nil ? 20 + 52 : 0
     let add: CGFloat = newCategory != nil ? 20 + 56 : 0
-    return 8 + 60 + 20 + 56 * n + max(0, n - 1) + projects + rule + note + add + 28
+    return 8 + 60 + 20 + tilesHeight + (n > 0 ? 20 + 56 * n : 0) + rule + note + add + 28
   }
 
   @ViewBuilder private var header: some View {
@@ -115,7 +121,62 @@ struct ReviewPickSheet: View {
     }
   }
 
-  private var list: some View {
+  private var tiles: some View {
+    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
+      ForEach(tiled) { o in
+        Button {
+          sort(o.id, alwaysUse)
+        } label: {
+          VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top) {
+              CategoryDisc(hue: o.hue, icon: o.glyph.icon)
+              Spacer(minLength: 4)
+              if suggested == o.id {
+                InfoChip(SuggestionSource.chip(pick.card.suggestedBy), style: .suggested)
+              }
+            }
+            Spacer(minLength: 0)
+            Text(o.name).hType(.rowTitle).foregroundStyle(HColor.listRowTitle)
+              .lineLimit(2)
+              .multilineTextAlignment(.leading)
+          }
+          .padding(14)
+          .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
+          .background {
+            RoundedRectangle(cornerRadius: HRadius.control, style: .continuous)
+              .fill(suggested == o.id ? HColor.reviewSuggestionSurface : HColor.fieldSurface)
+          }
+          .contentShape(RoundedRectangle(cornerRadius: HRadius.control, style: .continuous))
+        }
+        .buttonStyle(HPressStyle(in: RoundedRectangle(cornerRadius: HRadius.control, style: .continuous)))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(suggested == o.id ? SuggestionSource.spoken(o.name, pick.card.suggestedBy) : o.name)
+        .accessibilityHint("Sorts it now")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("pick.\(o.id)")
+      }
+    }
+  }
+
+  private var moreRow: some View {
+    Button { showsAll = true } label: {
+      HStack(spacing: 12) {
+        HIconView(.chevronDown, size: 22, color: HColor.textSecondary)
+          .frame(width: HSpacing.listRowLeadingDisc, height: HSpacing.listRowLeadingDisc)
+          .accessibilityHidden(true)
+        Text("More").hType(.rowTitle).foregroundStyle(HColor.listRowTitle)
+        Spacer(minLength: 8)
+        Text(MoneyFormat.count(rest.count)).hType(.footnote).foregroundStyle(HColor.textSecondary)
+      }
+      .frame(minHeight: 56)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(HRowPressStyle())
+    .accessibilityLabel("More categories, \(MoneyFormat.count(rest.count))")
+    .accessibilityIdentifier("pick.more")
+  }
+
+  private func list(_ options: [CategoryOption]) -> some View {
     VStack(spacing: 0) {
       ForEach(Array(options.enumerated()), id: \.element.id) { i, o in
         if i > 0 {
@@ -124,7 +185,7 @@ struct ReviewPickSheet: View {
             .accessibilityHidden(true)
         }
         Button {
-          sort(o.id, alwaysUse, project)
+          sort(o.id, alwaysUse)
         } label: {
           HStack(spacing: 12) {
             CategoryDisc(hue: o.hue, icon: o.glyph.icon)
@@ -164,45 +225,6 @@ struct ReviewPickSheet: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("pick.\(o.id)")
       }
-    }
-  }
-
-  private var projects: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      Text("Project").hType(.overline).foregroundStyle(HColor.textSecondary)
-        .accessibilityAddTraits(.isHeader)
-      ScrollViewReader { proxy in
-        ScrollView(.horizontal) {
-          HStack(spacing: 8) {
-            ChoiceChip("None", selected: project == nil, onCard: true) { project = nil }
-              .fixedSize()
-              .accessibilityIdentifier("pick.project.none")
-            ForEach(projectChoices) { p in
-              HStack(spacing: 6) {
-                ChoiceChip(p.name, dot: .peach, selected: project == p.id, onCard: true) { project = p.id }
-                  .fixedSize()
-                  .accessibilityLabel(p.suggested ? "\(p.name), suggested" : p.name)
-                  .accessibilityIdentifier("pick.project.\(p.id)")
-                if p.suggested {
-                  InfoChip("Suggested", style: .suggested).fixedSize().accessibilityHidden(true)
-                }
-              }
-              .id(p.id)
-            }
-          }
-          .padding(.horizontal, HSpacing.insetPage)
-          .padding(.vertical, 2)
-        }
-        .onAppear {
-          if let i = projectChoices.firstIndex(where: \.suggested), i >= Self.chipsInView {
-            proxy.scrollTo(projectChoices[i].id, anchor: .center)
-          }
-        }
-      }
-      .scrollIndicators(.hidden)
-      .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-      .padding(.horizontal, -HSpacing.insetPage)
-      .accessibilityIdentifier("pick.projects")
     }
   }
 
@@ -353,7 +375,7 @@ struct ReviewPickSheet: View {
 
   private func save() {
     guard !saved else { return }
-    guard let why = create(name, glyph, alwaysUse, project) else {
+    guard let why = create(name, glyph, alwaysUse) else {
       saved = true
       return
     }

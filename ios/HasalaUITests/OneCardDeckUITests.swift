@@ -9,19 +9,18 @@ final class OneCardDeckUITests: XCTestCase {
   }
 
   @MainActor
-  func openReview(_ app: XCUIApplication) {
-    XCTAssertTrue(el(app, "home.hero.left").waitForExistence(timeout: 30))
-    app.tabBars.firstMatch.buttons["Review"].tap()
-    XCTAssertTrue(el(app, "review.tab.start").waitForExistence(timeout: uiWait))
+  func openReview(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+    XCTAssertTrue(el(app, "home.hero.left").waitForExistence(timeout: 30), file: file, line: line)
+    openReviewTab(app, file: file, line: line)
+    XCTAssertTrue(el(app, "review.position").waitForLabel("1 of 30"), "the deck did not deal 30 cards", file: file, line: line)
   }
 
+  /// Launches the backlog with the Review tab's first deck starting at one card.
   @MainActor
-  func openDeck(_ app: XCUIApplication, at id: String, file: StaticString = #filePath, line: UInt = #line) {
-    let row = el(app, "review.tab.row.\(id)")
-    XCTAssertTrue(row.waitForExistence(timeout: uiWait), "no row for \(id)", file: file, line: line)
-    XCTAssertTrue(scroll(app, toShow: row), "could not reach \(id)", file: file, line: line)
-    row.tap()
-    XCTAssertTrue(el(app, "review.position").waitForLabel("1 of 30"), "the deck did not open at \(id)", file: file, line: line)
+  func launchDeck(at id: String, arguments: [String] = []) -> XCUIApplication {
+    let app = launch(scenario: "mayaBacklog", arguments: arguments + reviewStart(id))
+    openReview(app)
+    return app
   }
 
   @MainActor
@@ -33,25 +32,10 @@ final class OneCardDeckUITests: XCTestCase {
   }
 
   @MainActor
-  func groupRows(_ app: XCUIApplication) -> XCUIElementQuery {
-    app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'review.tab.group.'"))
-  }
-
-  @MainActor
-  func testTheTabAndTheDeckShowOneCardPerPayment() throws {
+  func testTheDeckShowsOneCardPerPayment() throws {
     let app = launch(scenario: "mayaBacklog")
     openReview(app)
-    XCTAssertEqual(el(app, "review.tab.count").label, "30 to sort · about 5 minutes")
-    XCTAssertTrue(app.staticTexts["Need, want or save. One card at a time."].exists)
-    XCTAssertTrue(el(app, "review.tab.row.bl-ts-01").waitForExistence(timeout: uiWait))
-    XCTAssertTrue(el(app, "review.tab.row.bl-ts-02").exists, "each Tailscale payment has its own row")
-    XCTAssertTrue(el(app, "review.tab.row.bl-ts-unverified").exists)
-    XCTAssertEqual(groupRows(app).count, 0)
-    attach(app, "Review · Tab · one row per payment")
-    try audit(app)
-
-    tap(app, "review.tab.start")
-    XCTAssertTrue(el(app, "review.position").waitForLabel("1 of 30"))
+    XCTAssertTrue(el(app, "review.card").exists)
     XCTAssertFalse(el(app, "review.sortEach").exists)
     XCTAssertFalse(el(app, "review.strip.notThis").exists)
     XCTAssertFalse(el(app, "review.result").exists)
@@ -61,9 +45,7 @@ final class OneCardDeckUITests: XCTestCase {
 
   @MainActor
   func testASwipeAndATapSortACard() throws {
-    let app = launch(scenario: "mayaBacklog")
-    openReview(app)
-    openDeck(app, at: "bl-saffron")
+    let app = launchDeck(at: "bl-saffron")
     let merchant = el(app, "review.merchant")
     XCTAssertTrue(merchant.label.hasPrefix("Saffron Lane Tailor"), merchant.label)
     el(app, "review.card").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
@@ -82,9 +64,7 @@ final class OneCardDeckUITests: XCTestCase {
 
   @MainActor
   func testUseSortsASuggestedCardInOneTap() throws {
-    let app = launch(scenario: "mayaBacklog")
-    openReview(app)
-    openDeck(app, at: "bl-bright-10")
+    let app = launchDeck(at: "bl-bright-10")
     let use = el(app, "review.use")
     XCTAssertTrue(use.waitForExistence(timeout: uiWait))
     XCTAssertEqual(use.label, "Use Shopping")
@@ -96,9 +76,7 @@ final class OneCardDeckUITests: XCTestCase {
 
   @MainActor
   func testAlwaysUseOnOneCardFilesTheMerchantsOtherCardsAndUndoBringsThemBack() throws {
-    let app = launch(scenario: "mayaBacklog")
-    openReview(app)
-    openDeck(app, at: "bl-qasr-4")
+    let app = launchDeck(at: "bl-qasr-4")
     alwaysUseGroceries(app)
     let toast = el(app, "toast")
     XCTAssertTrue(toast.waitForExistence(timeout: uiWait))
@@ -110,29 +88,23 @@ final class OneCardDeckUITests: XCTestCase {
     XCTAssertTrue(el(app, "review.merchant").waitForLabel(containing: "Qasr Corner Store"))
     try audit(app)
 
-    tap(app, "review.close")
-    let count = el(app, "review.tab.count")
-    XCTAssertTrue(count.waitForLabel("30 to sort · about 5 minutes"), count.label)
-    XCTAssertTrue(el(app, "review.tab.row.bl-qasr-5").exists && el(app, "review.tab.row.bl-qasr-6").exists)
-
-    openDeck(app, at: "bl-qasr-4")
+    // The card is back on top, so the same rule can be made again.
     alwaysUseGroceries(app)
     XCTAssertTrue(app.staticTexts[Self.qasrLine].waitForExistence(timeout: uiWait))
-    tap(app, "review.close")
-    XCTAssertTrue(count.waitForLabel("27 to sort · about 5 minutes"), count.label)
-    for id in ["bl-qasr-4", "bl-qasr-5", "bl-qasr-6"] {
-      XCTAssertFalse(el(app, "review.tab.row.\(id)").exists, id)
-    }
+    XCTAssertTrue(el(app, "review.position").waitForLabel("2 of 30"))
+    // The next visit deals what still waits: the three Qasr payments are gone.
+    app.tabBars.firstMatch.buttons["Home"].tap()
+    openReviewTab(app)
+    let position = el(app, "review.position")
+    XCTAssertTrue(position.waitForLabel("1 of 27"), position.label)
+    XCTAssertFalse(el(app, "review.merchant").label.contains("Qasr Corner Store"), el(app, "review.merchant").label)
   }
 
   @MainActor
   func testSortedForYouListsTheBatchAndUndoAllPutsItBack() throws {
-    let app = launch(scenario: "mayaBacklog")
-    openReview(app)
-    openDeck(app, at: "bl-qasr-4")
+    let app = launchDeck(at: "bl-qasr-4")
     alwaysUseGroceries(app)
     XCTAssertTrue(app.staticTexts[Self.qasrLine].waitForExistence(timeout: uiWait))
-    tap(app, "review.close")
 
     app.tabBars.firstMatch.buttons["Home"].tap()
     let look = el(app, "home.sortedForYou")
@@ -153,17 +125,11 @@ final class OneCardDeckUITests: XCTestCase {
 
   @MainActor
   func testTheUndoLineAndSortedForYouReadAtTheLargestTextSizes() throws {
-    let app = launch(scenario: "mayaBacklog", arguments: Self.largeText)
-    openReview(app)
-    attach(app, "Review · Tab · accessibility3")
-    try audit(app, atLargeText: true)
-    openDeck(app, at: "bl-qasr-4")
+    let app = launchDeck(at: "bl-qasr-4", arguments: Self.largeText)
     alwaysUseGroceries(app)
     XCTAssertTrue(el(app, "toast").waitForExistence(timeout: uiWait))
     attach(app, "Review · Deck · undo line · accessibility3")
     try audit(app, atLargeText: true)
-    tap(app, "review.close")
-    XCTAssertTrue(el(app, "review.tab.count").waitForExistence(timeout: uiWait))
 
     app.tabBars.firstMatch.buttons["Home"].tap()
     let look = el(app, "home.sortedForYou")

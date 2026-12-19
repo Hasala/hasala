@@ -243,7 +243,9 @@ final class BankTextsUITests: XCTestCase {
     try audit(app, overSheet: true)
     tap(app, "pasteText.add")
     XCTAssertTrue(el(app, "pasteText").waitForNonExistence(timeout: uiWait), "the sheet stayed")
-    XCTAssertTrue(el(app, "review.tab.pasteText").waitForExistence(timeout: uiWait))
+    // Review shows underneath, and its More menu still offers the paste.
+    tap(app, "review.more")
+    XCTAssertTrue(app.buttons["Paste a bank text"].waitForExistence(timeout: uiWait), "More has no Paste a bank text")
   }
 
   @MainActor

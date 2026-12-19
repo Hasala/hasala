@@ -187,12 +187,19 @@ struct LaunchView: View {
       }
       graph.app.cloudSort = MockCloudSortController.fromLaunchArguments(arguments)
       launch?.open(graph)
+      if let card = arguments.launchValue(after: reviewStartArgument) {
+        // The Review tab deals its first deck at this card, as a tap on Home's review links would.
+        var pending = graph.app.router.pendingLaunch ?? PendingLaunch()
+        pending.review = .review(start: card)
+        graph.app.router.pendingLaunch = pending
+      }
       return graph
     }
 
     static let refreshDelayArgument = "-HasalaRefreshDelay"
     static let pullHoldArgument = "-HasalaPullHold"
     static let reviewOrderArgument = "-HasalaReviewOrder"
+    static let reviewStartArgument = "-HasalaReviewStart"
 
     static func milliseconds(after argument: String, in arguments: [String]) -> Duration? {
       guard let ms = arguments.launchValue(after: argument).flatMap({ Int($0) }), ms > 0 else { return nil }

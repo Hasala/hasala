@@ -9,6 +9,10 @@ import SwiftUI
 struct ReviewDeckView: View {
   @Bindable var app: AppModel
   let model: any ReviewDeckModel
+  /// One row above the stack while cards show: the Cloudflare ask, the mail import, or mail that needs a hand.
+  var above: AnyView?
+  /// Rows under the empty and done states.
+  var below: AnyView?
 
   @State private var drag: CGSize = .zero
   @GestureState private var touched: TxnID?
@@ -24,10 +28,16 @@ struct ReviewDeckView: View {
   @State private var pendingMerge: ReviewCardModel?
   @State private var choosingRange = false
   @State private var openTxn: TxnRef?
-  @State private var openedFromDone = false
   @State private var deckSize: CGSize = .zero
   @State private var idealRegular: CGFloat = 0
   @State private var idealCompact: CGFloat = 0
+  /// Where each drop target sits in the deck, keyed by edge and category.
+  @State private var targetFrames: [String: CGRect] = [:]
+  @State private var hot: String?
+  /// The project chosen on a card, where the person chose; `nil` inside means they turned it off.
+  @State private var projectPicks: [TxnID: ProjectID?] = [:]
+  /// A project turned on for one card stays on for the cards that follow in its dates.
+  @State private var stickyProject: ProjectID?
 
   struct TxnRef: Identifiable, Hashable {
     let id: TxnID
@@ -63,7 +73,6 @@ struct ReviewDeckView: View {
     let pick: ReviewPick
     let into: Into
     let alwaysUse: Bool
-    let project: ProjectID?
   }
 
   @Environment(\.hMotion) private var policy
@@ -79,16 +88,19 @@ struct ReviewDeckView: View {
   var body: some View {
     let top = model.cards.first
     VStack(spacing: 0) {
-      header(done: !showsDeck)
       rangeRow
       progress
+      if showsDeck, let above {
+        above
+          .padding(.horizontal, HSpacing.insetPage)
+          .padding(.top, 12)
+      }
       Group {
         if showsDeck {
           deck(top)
             .transition(.opacity)
         } else {
-          ReviewDoneView(model: model, toasts: openedFromDone ? app : nil) {
-            openedFromDone = true
+          ReviewDoneView(model: model, toasts: app, below: below, refresh: { [app] in await app.pull() }) {
             openTxn = TxnRef(id: $0)
           }
           .transition(.opacity)
@@ -131,11 +143,11 @@ struct ReviewDeckView: View {
     .sheet(item: pickBinding, onDismiss: pickClosed) { pick in
       ReviewPickSheet(
         model: model, pick: pick,
-        sort: { category, alwaysUse, project in
-          sortPicked(pick, into: category, alwaysUse: alwaysUse, project: project)
+        sort: { category, alwaysUse in
+          sortPicked(pick, into: category, alwaysUse: alwaysUse)
         },
-        create: { name, glyph, alwaysUse, project in
-          createPicked(pick, name: name, glyph: glyph, alwaysUse: alwaysUse, project: project)
+        create: { name, glyph, alwaysUse in
+          createPicked(pick, name: name, glyph: glyph, alwaysUse: alwaysUse)
         },
         merge: pick.card.copyLine == nil ? nil : {
           pendingMerge = pick.card
@@ -151,24 +163,21 @@ struct ReviewDeckView: View {
       if now == nil { released() }
     }
     .onChange(of: showsDeck) { _, now in
-      if now { openedFromDone = false } else { app.dismissToast() }
+      if !now { app.dismissToast() }
     }
+    .onChange(of: app.reviewOrder) { model.dealAgain() }
   }
 
   private var pickBinding: Binding<ReviewPick?> {
     Binding(get: { model.picking }, set: { model.picking = $0 })
   }
 
-  private func header(done: Bool) -> some View {
-    HStack {
-      GlassIconButton(.close, label: "Close") { model.close(goToActivity: false) }
-        .accessibilityIdentifier("review.close")
-      Spacer()
-      VStack(spacing: 0) {
-        Text("Review")
-          .hType(.headline.weight(.semibold))
-          .foregroundStyle(HColor.textPrimary)
-          .accessibilityAddTraits(.isHeader)
+  private var rangeRow: some View {
+    ReflowingRow(spacing: 12) {
+      PeriodPill(model.periodTitle, tinted: !model.isThisMonth) { choosingRange = true }
+        .accessibilityIdentifier("review.period")
+    } trailing: {
+      HStack(spacing: 12) {
         if model.total > 0 {
           Text("\(model.position) of \(model.total)")
             .hFigure(HFigure(size: 13, leading: 18, weight: .medium, textStyle: .footnote, tabular: true))
@@ -176,46 +185,53 @@ struct ReviewDeckView: View {
             .numberRoll(Double(model.position))
             .accessibilityIdentifier("review.position")
         }
-      }
-      Spacer()
-      if hasMoreItems {
         moreMenu
-          .opacity(done ? 0 : 1)
-          .disabled(done)
-      } else {
-        Color.clear.frame(width: HSpacing.glassButton, height: HSpacing.glassButton)
-          .accessibilityHidden(true)
       }
     }
     .padding(.horizontal, HSpacing.insetPage)
-    .padding(.top, 6)
-    .frame(minHeight: 54)
-  }
-
-  private var rangeRow: some View {
-    PeriodPill(model.periodTitle, tinted: !model.isThisMonth) { choosingRange = true }
-      .accessibilityIdentifier("review.period")
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(.horizontal, HSpacing.insetPage)
-      .padding(.top, 8)
-      .sheet(isPresented: $choosingRange) {
-        PeriodSheet(app: app) { model.periodChanged() }
-      }
-  }
-
-  private var hasMoreItems: Bool {
-    BuildSurface.showsUnfinished || model.cards.first?.reviewReason != nil
+    .padding(.top, 8)
+    .sheet(isPresented: $choosingRange) {
+      PeriodSheet(app: app) { model.periodChanged() }
+    }
   }
 
   private var moreMenu: some View {
-    Menu {
-      if let top = model.cards.first {
-        Button("Skip for now") { skip(top) }
-        if top.reviewReason != nil {
-          Button("About this alert") { reasonInfo = top }
+    let doors = ReviewDoors(app: app)
+    return Menu {
+      if showsDeck, let top = model.cards.first {
+        Section {
+          Button("Skip for now") { skip(top) }
+          if top.reviewReason != nil {
+            Button("About this alert") { reasonInfo = top }
+          }
+          if BuildSurface.showsUnfinished, !top.fromText {
+            Button("View bank email") { app.say("Coming in a later build", icon: .envelope) }
+          }
         }
-        if BuildSurface.showsUnfinished, !top.fromText {
-          Button("View bank email") { app.say("Coming in a later build", icon: .envelope) }
+      }
+      Section {
+        Picker("Order", selection: $app.reviewOrder) {
+          ForEach(ReviewOrder.allCases) { order in
+            Text(order.title).tag(order)
+          }
+        }
+        .pickerStyle(.menu)
+        .accessibilityIdentifier("review.sort")
+      }
+      if doors.any {
+        Section {
+          if doors.pastes {
+            Button("Paste a bank text") { doors.paste() }
+              .accessibilityIdentifier("review.more.pasteText")
+          }
+          if doors.unreadMail > 0 {
+            Button(ReviewEngine.unreadLine(doors.unreadMail)) { doors.openUnreadMail() }
+              .accessibilityIdentifier("review.more.unreadable")
+          }
+          if doors.unreadTexts > 0 {
+            Button(ReviewEngine.unreadTextLine(doors.unreadTexts)) { doors.openUnreadTexts() }
+              .accessibilityIdentifier("review.more.unreadTexts")
+          }
         }
       }
     } label: {
@@ -242,6 +258,7 @@ struct ReviewDeckView: View {
     .frame(height: HSpacing.progressHeight)
     .padding(.horizontal, HSpacing.insetPage)
     .padding(.top, 16)
+    .opacity(model.total > 0 ? 1 : 0)
     .accessibilityHidden(true)
   }
 
@@ -258,12 +275,12 @@ struct ReviewDeckView: View {
       let width = max(0, min(Self.cardWidth, deckSize.width - 62))
       ZStack(alignment: .top) {
         ReviewCardView(card: top, hidden: model.hidden, lean: nil, leanEdge: nil, strength: 0, use: {},
-                       textKept: model.repeatAnswers.isKept(top.id))
+                       textKept: model.repeatAnswers.isKept(top.id), project: cardProject(top))
           .frame(width: width)
           .fixedSize(horizontal: false, vertical: true)
           .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { idealRegular = $0 }
         ReviewCardView(card: top, hidden: model.hidden, lean: nil, leanEdge: nil, strength: 0, use: {},
-                       textKept: model.repeatAnswers.isKept(top.id), compact: true)
+                       textKept: model.repeatAnswers.isKept(top.id), compact: true, project: cardProject(top))
           .frame(width: width)
           .fixedSize(horizontal: false, vertical: true)
           .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { idealCompact = $0 }
@@ -293,20 +310,25 @@ struct ReviewDeckView: View {
       }
     } else {
       VStack(spacing: 0) {
-        pill(.up).frame(height: Self.pillSlot).padding(.top, 20)
-        stack(top, fit: fit)
-          .overlay {
-            HStack {
-              pill(.left)
-              Spacer(minLength: 0)
-              pill(.right)
+        VStack(spacing: 0) {
+          pill(.up).frame(height: Self.pillSlot).padding(.top, 20)
+          stack(top, fit: fit)
+            .overlay {
+              HStack {
+                pill(.left)
+                Spacer(minLength: 0)
+                pill(.right)
+              }
+              .padding(.horizontal, 10)
+              .padding(.bottom, Self.peekDepth)
             }
-            .padding(.horizontal, 10)
-            .padding(.bottom, Self.peekDepth)
-          }
-          .padding(.top, 20)
-          .layoutPriority(1)
-        pill(.down).frame(height: Self.pillSlot).padding(.top, 22)
+            .padding(.top, 20)
+            .layoutPriority(1)
+          pill(.down).frame(height: Self.pillSlot).padding(.top, 22)
+        }
+        .overlay { targets(top) }
+        .animation(motion.animation(.fade), value: dropEdge)
+        .layoutPriority(1)
         Spacer(minLength: 12)
         footer(top)
           .padding(.bottom, 2)
@@ -316,7 +338,115 @@ struct ReviewDeckView: View {
               .alignmentGuide(.top) { $0[.bottom] + 4 }
           }
       }
+      .coordinateSpace(.named(Self.deckSpace))
     }
+  }
+
+  // MARK: Drop targets
+
+  private static let deckSpace = "review.deck"
+  private static let moreTarget = "more"
+  /// How far the card leans before the targets show, and how near a finger must be to take one.
+  private static let targetsAt: Double = 46
+  private static let targetReach: CGFloat = 40
+
+  /// The edge whose categories are offered for this lean. Cards that first ask a question get none.
+  private func dropEdge(_ card: ReviewCardModel?, _ lean: CGSize) -> SwipeEdge? {
+    guard let card, held == nil, deckFit != .scroll, card.copyLine == nil, card.reviewReason == nil else { return nil }
+    return SwipePhysics.detect(dx: lean.width, dy: lean.height, threshold: Self.targetsAt)
+  }
+
+  private var dropEdge: SwipeEdge? { touched == nil ? nil : dropEdge(model.cards.first, drag) }
+
+  private func dropOptions(_ card: ReviewCardModel, _ edge: SwipeEdge) -> [CategoryOption] {
+    let sideways = edge == .left || edge == .right
+    return Array(model.ranked(for: choice(for: edge), card: card.id).prefix(sideways ? 3 : 2))
+  }
+
+  private static func targetKey(_ edge: SwipeEdge, _ id: String) -> String { edge.rawValue + "." + id }
+
+  @ViewBuilder
+  private func targets(_ top: ReviewCardModel?) -> some View {
+    if let top, let edge = dropEdge {
+      let sideways = edge == .left || edge == .right
+      let hue = choice(for: edge).pillHue
+      let layout = sideways
+        ? AnyLayout(VStackLayout(alignment: edge == .left ? .leading : .trailing, spacing: 8))
+        : AnyLayout(HStackLayout(spacing: 8))
+      let alignment: Alignment = switch edge {
+      case .left: .leading
+      case .right: .trailing
+      case .up: .top
+      case .down: .bottom
+      }
+      layout {
+        ForEach(dropOptions(top, edge)) { o in
+          target(o.name, hue: hue, key: Self.targetKey(edge, "\(o.id)"))
+        }
+        target("More", hue: nil, key: Self.targetKey(edge, Self.moreTarget))
+      }
+      .padding(.horizontal, 8)
+      .padding(.vertical, 20)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
+      .transition(.opacity)
+    }
+  }
+
+  private func target(_ name: String, hue: Hue?, key: String) -> some View {
+    DropTargetLabel(name: name, hue: hue, hot: hot == key)
+      .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.deckSpace)) } action: { targetFrames[key] = $0 }
+  }
+
+  private func nearestTarget(to point: CGPoint, on edge: SwipeEdge) -> String? {
+    let prefix = Self.targetKey(edge, "")
+    return targetFrames
+      .filter { $0.key.hasPrefix(prefix) }
+      .map { (key: $0.key, away: Self.distance(point, $0.value)) }
+      .filter { $0.away <= Self.targetReach }
+      .min { $0.away < $1.away }?.key
+  }
+
+  static func distance(_ p: CGPoint, _ r: CGRect) -> CGFloat {
+    let dx = max(r.minX - p.x, 0, p.x - r.maxX)
+    let dy = max(r.minY - p.y, 0, p.y - r.maxY)
+    return (dx * dx + dy * dy).squareRoot()
+  }
+
+  private func drop(_ card: ReviewCardModel, into option: CategoryOption, toward edge: SwipeEdge) {
+    let project = project(for: card, choice(for: edge))
+    file(card, toward: edge, as: option.name, chime: true) {
+      model.sort(card.id, into: option.id, alwaysUse: false, project: project)
+    }
+  }
+
+  // MARK: Project on the card
+
+  private func cardProject(_ card: ReviewCardModel) -> CardProject? {
+    guard !card.isIncome else { return nil }
+    let choices = model.projects(for: card.id)
+    guard !choices.isEmpty else { return nil }
+    return CardProject(choices: choices, selected: pickedProject(card, choices))
+  }
+
+  private func pickedProject(_ card: ReviewCardModel, _ choices: [ProjectChoice]) -> ProjectID? {
+    if let picked = projectPicks[card.id] {
+      return picked.flatMap { id in choices.contains { $0.id == id } ? id : nil }
+    }
+    if let stickyProject, choices.contains(where: { $0.id == stickyProject && $0.suggested }) { return stickyProject }
+    return nil
+  }
+
+  private func project(for card: ReviewCardModel, _ choice: ReviewChoice) -> ProjectID? {
+    choice == .transfer ? nil : cardProject(card)?.selected
+  }
+
+  private func setProject(_ card: ReviewCardModel, _ id: ProjectID?) {
+    tap += 1
+    if id == nil, cardProject(card)?.selected == stickyProject { stickyProject = nil }
+    if let id { stickyProject = id }
+    projectPicks.updateValue(id, forKey: card.id)
   }
 
   private static let peekDepth: CGFloat = 20
@@ -376,6 +506,8 @@ struct ReviewDeckView: View {
       keepText: { keepText(card) },
       textKept: model.repeatAnswers.isKept(card.id),
       compact: compact,
+      project: cardProject(card),
+      setProject: { setProject(card, $0) },
       actions: {
         if card.copyLine != nil {
           Button(card.samePurchase ? "Same purchase" : "Merge") { resolveCopy(card, merge: true) }
@@ -463,8 +595,8 @@ struct ReviewDeckView: View {
     .buttonStyle(HPressStyle(in: Capsule()))
     .scaleEffect(motion.isStill ? 1 : 1 + 0.06 * waking)
     .hAnimation(.thumbSlide, value: active)
-    .opacity(model.picking == nil ? 1 : 0)
-    .hAnimation(.fade, value: model.picking == nil)
+    .opacity(model.picking == nil && dropEdge == nil ? 1 : 0)
+    .hAnimation(.fade, value: model.picking == nil && dropEdge == nil)
     .disabled(model.cards.isEmpty)
     .accessibilityLabel("Sort as \(label)")
     .accessibilityIdentifier("review.pill.\(choice.rawValue)")
@@ -513,7 +645,7 @@ struct ReviewDeckView: View {
   }
 
   private func dragGesture(_ card: ReviewCardModel) -> some Gesture {
-    DragGesture(minimumDistance: 6)
+    DragGesture(minimumDistance: 6, coordinateSpace: .named(Self.deckSpace))
       .updating($touched) { _, state, _ in state = card.id }
       .onChanged { value in
         if model.holding != card.id { model.holding = card.id }
@@ -523,8 +655,25 @@ struct ReviewDeckView: View {
           if past != nil { tap += 1 }
           crossed = past
         }
+        let near = dropEdge(card, drag).flatMap { nearestTarget(to: value.location, on: $0) }
+        if near != hot {
+          if near != nil { tap += 1 }
+          hot = near
+        }
       }
       .onEnded { value in
+        let dropped = hot
+        hot = nil
+        if let dropped, let toward = dropEdge(card, value.translation), dropped.hasPrefix(Self.targetKey(toward, "")) {
+          crossed = nil
+          if let option = dropOptions(card, toward).first(where: { Self.targetKey(toward, "\($0.id)") == dropped }) {
+            drop(card, into: option, toward: toward)
+          } else {
+            holdToward(toward, animated: true)
+            model.pick(card.id, choice(for: toward))
+          }
+          return
+        }
         let edge = SwipePhysics.commit(
           dx: value.translation.width, dy: value.translation.height,
           vx: value.velocity.width, vy: value.velocity.height)
@@ -544,6 +693,7 @@ struct ReviewDeckView: View {
   }
 
   private func released() {
+    hot = nil
     guard model.picking == nil, held == nil else { return }
     model.holding = nil
     guard drag != .zero || crossed != nil else { return }
@@ -574,17 +724,16 @@ struct ReviewDeckView: View {
     }
   }
 
-  private func sortPicked(_ pick: ReviewPick, into category: CategoryID, alwaysUse: Bool, project: ProjectID?) {
-    pendingSort = PendingSort(pick: pick, into: .category(category), alwaysUse: alwaysUse, project: project)
+  private func sortPicked(_ pick: ReviewPick, into category: CategoryID, alwaysUse: Bool) {
+    pendingSort = PendingSort(pick: pick, into: .category(category), alwaysUse: alwaysUse)
     model.picking = nil
   }
 
   private func createPicked(
-    _ pick: ReviewPick, name: String, glyph: Glyph, alwaysUse: Bool, project: ProjectID?
+    _ pick: ReviewPick, name: String, glyph: Glyph, alwaysUse: Bool
   ) -> String? {
     if let why = model.newCategoryRefusal(pick.card.id, pick.choice, name: name, glyph: glyph) { return why }
-    pendingSort = PendingSort(
-      pick: pick, into: .newCategory(name: name, glyph: glyph), alwaysUse: alwaysUse, project: project)
+    pendingSort = PendingSort(pick: pick, into: .newCategory(name: name, glyph: glyph), alwaysUse: alwaysUse)
     model.picking = nil
     return nil
   }
@@ -598,13 +747,14 @@ struct ReviewDeckView: View {
     if let p = pendingSort {
       pendingSort = nil
       let edge = held ?? edge(for: p.pick.choice)
+      let project = project(for: p.pick.card, p.pick.choice)
       file(p.pick.card, toward: edge, as: p.pick.choice.label, chime: true) {
         switch p.into {
         case .category(let category):
-          model.sort(p.pick.card.id, into: category, alwaysUse: p.alwaysUse, project: p.project)
+          model.sort(p.pick.card.id, into: category, alwaysUse: p.alwaysUse, project: project)
         case .newCategory(let name, let glyph):
           model.createAndSort(
-            p.pick.card.id, p.pick.choice, name: name, glyph: glyph, alwaysUse: p.alwaysUse, project: p.project)
+            p.pick.card.id, p.pick.choice, name: name, glyph: glyph, alwaysUse: p.alwaysUse, project: project)
         }
       }
       return
@@ -620,8 +770,10 @@ struct ReviewDeckView: View {
   private func use(_ card: ReviewCardModel) {
     guard model.repeatAnswers.allowsUse(card), let s = card.suggestion else { return }
     tap += 1
-    file(card, toward: edge(for: ReviewChoice(filing: s.bucket)), as: s.name, chime: true) {
-      model.useSuggestion(card.id, shown: s.id)
+    let choice = ReviewChoice(filing: s.bucket)
+    let project = project(for: card, choice)
+    file(card, toward: edge(for: choice), as: s.name, chime: true) {
+      model.useSuggestion(card.id, shown: s.id, project: project)
     }
   }
 
@@ -834,6 +986,71 @@ private struct DirectionPillLabel: View {
   }
 }
 
+/// The open projects a card can go to, and the one it is set to.
+struct CardProject: Equatable {
+  let choices: [ProjectChoice]
+  let selected: ProjectID?
+
+  /// The project the pill names: the chosen one, else the one whose dates cover the payment.
+  var shown: ProjectChoice? {
+    choices.first { $0.id == selected } ?? choices.first(where: \.suggested) ?? (choices.count == 1 ? choices.first : nil)
+  }
+}
+
+private struct ProjectPillLabel: View {
+  let name: String
+  let on: Bool
+
+  var body: some View {
+    let hue = Hue.peach
+    HStack(spacing: 6) {
+      HIconView(on ? .check : .add, size: 14, color: on ? hue.ink : HColor.textSecondary, strokeWidth: 2.2)
+      Text(name)
+        .hType(.footnote.weight(.semibold))
+        .foregroundStyle(on ? hue.ink : HColor.textSecondary)
+        .lineLimit(1)
+    }
+    .padding(.horizontal, 12)
+    .frame(minHeight: 34)
+    .background {
+      if on {
+        Capsule().fill(hue.start)
+      } else {
+        Capsule().strokeBorder(HColor.borderSubtle, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+      }
+    }
+    .frame(minHeight: HSpacing.targetMinimum)
+    .contentShape(Rectangle())
+  }
+}
+
+private struct DropTargetLabel: View {
+  let name: String
+  let hue: Hue?
+  let hot: Bool
+
+  var body: some View {
+    HStack(spacing: 7) {
+      if let hue {
+        Circle().fill(hue.dotGradient).frame(width: 10, height: 10)
+      }
+      Text(name)
+        .hType(.subheadline.weight(.semibold))
+        .foregroundStyle(hot ? HColor.surfacePrimary : (hue == nil ? HColor.textSecondary : HColor.textPrimary))
+        .lineLimit(1)
+    }
+    .padding(.horizontal, 14)
+    .frame(minHeight: 44)
+    .background {
+      Capsule().fill(hot ? HColor.textPrimary : HColor.surfacePrimary)
+        .shadow(color: .black.opacity(0.08), radius: 2, y: 2)
+        .shadow(color: .black.opacity(0.12), radius: 11, y: 8)
+    }
+    .scaleEffect(hot ? 1.08 : 1)
+    .hAnimation(.thumbSlide, value: hot)
+  }
+}
+
 struct ReviewCardView<Actions: View>: View {
   let card: ReviewCardModel
   let hidden: Bool
@@ -848,6 +1065,8 @@ struct ReviewCardView<Actions: View>: View {
   var keepText: () -> Void = {}
   var textKept = false
   var compact = false
+  var project: CardProject? = nil
+  var setProject: (ProjectID?) -> Void = { _ in }
   @ViewBuilder let actions: () -> Actions
   @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -860,11 +1079,16 @@ struct ReviewCardView<Actions: View>: View {
       }
       .padding(.top, compact ? 16 : 24)
       .padding(.horizontal, 24)
-      .padding(.bottom, compact ? 14 : 22)
+      .padding(.bottom, project != nil ? 6 : (compact ? 14 : 22))
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(spoken)
       .accessibilityActions { actions() }
       .accessibilityIdentifier("review.merchant")
+      if let project {
+        projectPill(project)
+          .padding(.horizontal, 24)
+          .padding(.bottom, compact ? 6 : 12)
+      }
       Group {
         if let line = card.copyLine {
           copyStrip(line)
@@ -935,6 +1159,31 @@ struct ReviewCardView<Actions: View>: View {
       Text(card.meta).hType(.footnote).foregroundStyle(HColor.textSecondary)
         .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
         .fixedSize(horizontal: false, vertical: typeSize.isAccessibilitySize)
+    }
+  }
+
+  /// One open project toggles with a tap; with several, the pill opens a short menu.
+  @ViewBuilder private func projectPill(_ p: CardProject) -> some View {
+    let shown = p.shown
+    if p.choices.count == 1, let only = p.choices.first {
+      Button { setProject(p.selected == nil ? only.id : nil) } label: {
+        ProjectPillLabel(name: only.name, on: p.selected != nil)
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("Project: \(only.name)")
+      .accessibilityValue(p.selected != nil ? "On" : "Off")
+      .accessibilityIdentifier("review.project")
+    } else {
+      Menu {
+        Button("No project") { setProject(nil) }
+        ForEach(p.choices) { c in
+          Button(c.name) { setProject(c.id) }
+        }
+      } label: {
+        ProjectPillLabel(name: shown?.name ?? "Project", on: p.selected != nil)
+      }
+      .accessibilityLabel("Project: \(p.selected != nil ? shown?.name ?? "" : "none")")
+      .accessibilityIdentifier("review.project")
     }
   }
 
@@ -1115,10 +1364,10 @@ struct ReviewCardView<Actions: View>: View {
 
 extension ReviewCardView where Actions == EmptyView {
   init(card: ReviewCardModel, hidden: Bool, lean: ReviewChoice?, leanEdge: SwipeEdge?, strength: Double,
-       use: @escaping () -> Void, textKept: Bool = false, compact: Bool = false)
+       use: @escaping () -> Void, textKept: Bool = false, compact: Bool = false, project: CardProject? = nil)
   {
     self.init(card: card, hidden: hidden, lean: lean, leanEdge: leanEdge, strength: strength, use: use,
-              textKept: textKept, compact: compact, actions: { EmptyView() })
+              textKept: textKept, compact: compact, project: project, actions: { EmptyView() })
   }
 }
 

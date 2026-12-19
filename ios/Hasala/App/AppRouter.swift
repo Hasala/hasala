@@ -14,9 +14,8 @@ final class AppRouter {
   var transaction: [TransactionRoute] = []
   var sheet: SheetRoute?
   var overProfile: SheetRoute?
-  var cover: CoverRoute?
+  var reviewRequest: ReviewRequest?
   var nextSheet: (SheetRoute, profilePath: [ProfileRoute])?
-  var nextCover: CoverRoute?
   var pasteBankText = false
   private(set) var pendingActivityFilter: TxnFilter?
 
@@ -25,7 +24,6 @@ final class AppRouter {
   #endif
 
   func open(_ route: SheetRoute, profile path: [ProfileRoute] = []) {
-    nextCover = nil
     if sheet != nil {
       nextSheet = (route, path)
       sheet = nil
@@ -41,11 +39,6 @@ final class AppRouter {
     profile = []
     overProfile = nil
     transaction = []
-    if let queued = nextCover {
-      nextCover = nil
-      cover = queued
-      return
-    }
     guard let next = nextSheet else { return }
     nextSheet = nil
     present(next.0, profile: next.profilePath)
@@ -87,12 +80,9 @@ final class AppRouter {
     MailboxMoment.discard()
     sheet = nil
     overProfile = nil
-    cover = nil
+    reviewRequest = nil
     nextSheet = nil
-    nextCover = nil
   }
-
-  var sheetUpOrClosing: Bool { sheet != nil || nextSheet != nil || nextCover != nil }
 
   private func present(_ route: SheetRoute, profile path: [ProfileRoute]) {
     switch route {
@@ -107,7 +97,7 @@ final class AppRouter {
 #if HASALA_MOCKS
   struct PendingLaunch {
     var sheet: SheetRoute?
-    var cover: CoverRoute?
+    var review: ReviewRequest?
     var profile: [ProfileRoute] = []
     var overProfile: SheetRoute?
     var transaction: [TransactionRoute] = []

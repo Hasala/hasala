@@ -28,6 +28,8 @@ protocol ReviewDeckModel: AnyObject, Observable {
   func periodChanged()
   func showElsewhere()
   func options(for choice: ReviewChoice, card: TxnID) -> [CategoryOption]
+  /// The same options, most used first, with the card's suggestion ahead of them when it is one of them.
+  func ranked(for choice: ReviewChoice, card: TxnID) -> [CategoryOption]
   func projects(for card: TxnID) -> [ProjectChoice]
   func pick(_ card: TxnID, _ choice: ReviewChoice)
   @discardableResult func sort(_ card: TxnID, into category: CategoryID, alwaysUse: Bool, project: ProjectID?) -> Bool
@@ -36,12 +38,15 @@ protocol ReviewDeckModel: AnyObject, Observable {
   @discardableResult func createAndSort(
     _ card: TxnID, _ choice: ReviewChoice, name: String, glyph: Glyph, alwaysUse: Bool, project: ProjectID?
   ) -> Bool
-  @discardableResult func useSuggestion(_ card: TxnID, shown: CategoryID?) -> Bool
+  @discardableResult func useSuggestion(_ card: TxnID, shown: CategoryID?, project: ProjectID?) -> Bool
   func skip(_ card: TxnID)
   @discardableResult func resolveCopy(_ card: TxnID, merge: Bool) -> Bool
   @discardableResult func resolveSamePurchase(_ card: TxnID, same: Bool) -> Bool
   @discardableResult func archive(_ card: TxnID) -> Bool
-  func close(goToActivity: Bool)
+  func seeActivity()
+  /// Cards that wait in the period and are not in this deck: they arrived after it was dealt.
+  var waiting: Int { get }
+  func dealAgain()
   var skipped: Int { get }
   var reached: Int { get }
   func reach(_ card: TxnID) -> Int
@@ -55,6 +60,7 @@ final class ReviewViewModel: ReviewDeckModel {
   private let app: AppModel
   private var sortedIDs: [TxnID] = []
   private var learned: Set<TxnID> = []
+  private var ruleOffered: Set<MerchantGroupRef> = []
   private var reachTally = ReviewReachTally()
   private var lastUndo: (card: TxnID, tokens: [UndoToken])?
   private var order: [TxnID]
@@ -155,6 +161,12 @@ final class ReviewViewModel: ReviewDeckModel {
   func options(for choice: ReviewChoice, card: TxnID) -> [CategoryOption] {
     let s = app.store.state
     return ReviewEngine.options(for: choice, s, txn: s.txn(card))
+  }
+
+  func ranked(for choice: ReviewChoice, card: TxnID) -> [CategoryOption] {
+    let s = app.store.state
+    let t = s.txn(card)
+    return ReviewEngine.ranked(ReviewEngine.options(for: choice, s, txn: t), s, first: t.flatMap { ReviewEngine.suggestion($0, s)?.id })
   }
 
   func pick(_ card: TxnID, _ choice: ReviewChoice) {
@@ -296,13 +308,45 @@ final class ReviewViewModel: ReviewDeckModel {
     follow(card)
     passed(card)
     record(card, learnedRule: learnedRule)
+    if !learnedRule { offerRule(after: card) }
+  }
+
+  /// Filing a merchant into the category an earlier payment of theirs went to, by hand both
+  /// times, offers the rule once. The offer takes the toast's place; nothing is learned unasked.
+  private func offerRule(after card: TxnID) {
+    let s = app.store.state
+    guard let t = s.txn(card), t.canAlwaysUse, !t.ruled, let ref = t.groupRef, let category = t.categoryID,
+          !ruleOffered.contains(ref), let name = s.category(category)?.name,
+          Self.filedBefore(t, s)
+    else { return }
+    ruleOffered.insert(ref)
+    app.ask("Always use \(name) for \(Bidi.isolate(t.title))?", action: "Always") { [weak self] in
+      self?.learnRule(card, category)
+    }
+  }
+
+  nonisolated static func filedBefore(_ t: Txn, _ s: LedgerState) -> Bool {
+    guard let ref = t.groupRef, let category = t.categoryID else { return false }
+    return s.txns.contains { $0.id != t.id && $0.groupRef == ref && !$0.inReview && !$0.ruled && $0.categoryID == category }
+  }
+
+  private func learnRule(_ card: TxnID, _ category: CategoryID) {
+    let s = app.store.state
+    guard let t = s.txn(card), !t.inReview, t.categoryID == category else { return }
+    let others = reachable(card, outside: category)
+    guard app.perform([.categorize(card, category, learnRule: true, project: t.projectID)], title: "Rule saved for \(Bidi.isolate(t.title))")
+    else { return }
+    let now = app.store.state
+    reachTally.record(card, into: category, others: others.filter { now.txn($0)?.categoryID == category })
+    remember(card)
+    if sortedIDs.contains(card) { learned.insert(card) }
   }
 
   @discardableResult
-  func useSuggestion(_ card: TxnID, shown: CategoryID?) -> Bool {
+  func useSuggestion(_ card: TxnID, shown: CategoryID?, project: ProjectID?) -> Bool {
     let s = app.store.state
     guard let t = s.txn(card), let c = ReviewEngine.suggestion(t, s)?.id, shown == nil || shown == c else { return false }
-    guard app.perform(.categorize(card, c, learnRule: false, project: nil)) else { return false }
+    guard app.perform(.categorize(card, c, learnRule: false, project: project)) else { return false }
     filed(card, learnedRule: false)
     return true
   }
@@ -338,9 +382,20 @@ final class ReviewViewModel: ReviewDeckModel {
   @discardableResult
   func archive(_ card: TxnID) -> Bool { passed(card, app.perform(.archive(card, true))) }
 
-  func close(goToActivity: Bool) {
-    app.cover = nil
-    if goToActivity { app.tab = .activity }
+  func seeActivity() { app.tab = .activity }
+
+  var waiting: Int {
+    let dealt = Set(order)
+    return ReviewEngine.queue(app.store.state, in: window).filter { !dealt.contains($0.id) }.count
+  }
+
+  func dealAgain() { restart() }
+
+  /// An empty deck that sorted nothing takes the cards that arrived since, so the empty
+  /// state never sits over a waiting queue. A deck in use keeps the cards it opened with.
+  func refill() {
+    guard cards.isEmpty, sortedIDs.isEmpty, picking == nil, waiting > 0 else { return }
+    restart()
   }
 
   @discardableResult
@@ -360,7 +415,10 @@ final class ReviewViewModel: ReviewDeckModel {
 }
 
 extension ReviewDeckModel {
-  @discardableResult func useSuggestion(_ card: TxnID) -> Bool { useSuggestion(card, shown: nil) }
+  @discardableResult func useSuggestion(_ card: TxnID) -> Bool { useSuggestion(card, shown: nil, project: nil) }
+  @discardableResult func useSuggestion(_ card: TxnID, shown: CategoryID?) -> Bool {
+    useSuggestion(card, shown: shown, project: nil)
+  }
 
   func filedAnnouncement(_ filedAs: String) -> String {
     let next = cards.isEmpty ? "All caught up." : "\(position) of \(total)."
@@ -368,7 +426,7 @@ extension ReviewDeckModel {
   }
 }
 
-extension CoverRoute {
+extension ReviewRequest {
   @MainActor
   func session(for app: AppModel) -> ReviewViewModel {
     switch self {

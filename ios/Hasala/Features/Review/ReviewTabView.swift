@@ -2,11 +2,17 @@ import HasalaDesign
 import HasalaModels
 import SwiftUI
 
+/// The Review tab is the deck itself: the cards to swipe, or its empty state when nothing
+/// waits. The list of waiting payments lives in Activity (the "To sort" filter).
 struct ReviewTabView: View {
   @Bindable var app: AppModel
   @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(AccountSession.self) private var session: AccountSession?
+  @State private var deck: ReviewViewModel?
+  @State private var onScreen = false
   @State private var cloudSortAnswered = false
+  @State private var askingCloudSort = false
+  @State private var cloudSortChoice: (() -> Void)?
   @State private var pastingText = false
 
   init(app: AppModel) {
@@ -15,33 +21,27 @@ struct ReviewTabView: View {
 
   var body: some View {
     NavigationStack(path: Bindable(app.router).review) {
-      let cards = app.reviewCards
-      let elsewhere = app.reviewElsewhere
-      let isThisMonth = app.period == .month(app.store.now.date.yearMonth)
-      let unread = ReviewEngine.unreadCount(app.store.state)
-      let skipped = Self.skippedCount(app.store.state, in: app.reviewWindow)
-      TabScreen(app: app, title: "Review", spacing: 24, titleGap: 4) {
-        Text(Self.countLine(cards.count, elsewhere: elsewhere, period: app.period.title, skipped: skipped,
-                            importing: app.mailbox?.importing != nil))
-          .hType(.subheadline)
-          .foregroundStyle(HColor.textSecondary)
-          .accessibilityIdentifier("review.tab.count")
-      } content: {
-        let slot = SortSlot.of(SortSlot.Facts(asks: asksCloudSort, status: app.cloudSort?.status, importing: app.mailbox?.importing))
-        VStack(alignment: .leading, spacing: 24) {
-          if !cards.isEmpty || elsewhere != nil || !isThisMonth { periodRow(elsewhere, isThisMonth: isThisMonth) }
-          slotCard(slot)
-          if cards.isEmpty {
-            caughtUp(elsewhere, skipped: skipped)
-          } else {
-            startCard
-          }
-          if unread > 0 { unreadable(unread) }
-          if !app.store.state.unreadTexts.isEmpty { unreadTexts(app.store.state.unreadTexts.count) }
-          if app.offersBankTextPaste { pasteTextRow }
-          if !cards.isEmpty { list(cards).padding(.top, HSpacing.gapScreenSection - 24) }
+      Group {
+        if let deck {
+          ReviewDeckView(app: app, model: deck, above: above, below: below)
+        } else {
+          HColor.surfaceSecondary.ignoresSafeArea()
         }
-        .padding(.horizontal, HSpacing.insetPage)
+      }
+      .navigationTitle("Review")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        MainHeader(
+          barTitle: "Review",
+          amountsHidden: app.amountsHidden,
+          unread: app.bellCount,
+          avatarInitial: app.avatarInitial,
+          avatarEmail: app.avatarEmail,
+          onToggleAmounts: { app.toggleAmountsHidden() },
+          onSearch: { app.router.open(.search) },
+          onNotifications: { app.router.open(.notifications) },
+          onProfile: { app.showingProfile = true }
+        )
       }
       .navigationDestination(for: ReviewRoute.self) { route in
         switch route {
@@ -49,15 +49,23 @@ struct ReviewTabView: View {
         case .unreadTexts: UnreadTextsView(app: app)
         }
       }
-      .onChange(of: cards.count) {
-        app.cloudSort?.countsChanged()
-      }
     }
     .onAppear {
+      onScreen = true
+      deal()
       #if HASALA_MOCKS
         if BankTextsLaunch.takeOpenPaste() { pastingText = true }
       #endif
       takePasteRequest()
+    }
+    .onDisappear { onScreen = false }
+    .onChange(of: app.router.reviewRequest) { _, request in
+      // A request made while another tab shows is taken when this one appears.
+      if onScreen, request != nil { deal() }
+    }
+    .onChange(of: app.reviewCards.count) {
+      app.cloudSort?.countsChanged()
+      deck?.refill()
     }
     .onChange(of: app.router.pasteBankText) { _, _ in takePasteRequest() }
     .sheet(isPresented: $pastingText) {
@@ -65,42 +73,40 @@ struct ReviewTabView: View {
         PasteBankTextSheet(lane: lane, hidden: app.amountsHidden) { app.say("Added to Review") }
       }
     }
+    .sheet(isPresented: $askingCloudSort, onDismiss: {
+      let choice = cloudSortChoice
+      cloudSortChoice = nil
+      choice?()
+    }) {
+      CloudConsentSheet(
+        content: .sortTheRest,
+        turnOn: {
+          cloudSortChoice = turnOnCloudSort
+          askingCloudSort = false
+        },
+        notNow: {
+          cloudSortChoice = cloudSortNotNow
+          askingCloudSort = false
+        })
+    }
+  }
+
+  /// Every visit deals a fresh deck, so the stack always holds what waits now. A request
+  /// (Home, a widget, a notification) says where it starts.
+  private func deal() {
+    if let request = app.router.reviewRequest {
+      app.router.reviewRequest = nil
+      deck = request.session(for: app)
+    } else {
+      app.reviewOpened()
+      deck = ReviewViewModel(app: app)
+    }
   }
 
   private func takePasteRequest() {
     guard app.router.pasteBankText else { return }
     app.router.pasteBankText = false
     if app.offersBankTextPaste { pastingText = true }
-  }
-
-  private var pasteTextRow: some View {
-    Button { pastingText = true } label: {
-      HStack(spacing: 12) {
-        Circle().fill(HColor.actionAccentSubtle).frame(width: 32, height: 32)
-          .overlay { HIconView(.paper, size: 16, color: HColor.actionAccent, strokeWidth: 2) }
-          .accessibilityHidden(true)
-        VStack(alignment: .leading, spacing: 0) {
-          Text("Paste a bank text")
-            .hType(.subheadline.weight(.semibold)).foregroundStyle(HColor.textPrimary)
-          Text(BankTexts.pasteDetail(usesTexts: app.usesBankTexts))
-            .hType(HType(size: 13, leading: 16, weight: .regular, textStyle: .footnote))
-            .foregroundStyle(HColor.textSecondary)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        if !typeSize.isAccessibilitySize {
-          HIconView(.chevronRight, size: HSpacing.iconSmall, color: HColor.iconSecondary)
-        }
-      }
-      .padding(.vertical, 14)
-      .padding(.horizontal, 16)
-      .background(cardSurface)
-      .contentShape(Rectangle())
-    }
-    .buttonStyle(HRowPressStyle())
-    .accessibilityElement(children: .combine)
-    .accessibilityAddTraits(.isButton)
-    .accessibilityIdentifier("review.tab.pasteText")
   }
 
   private var asksCloudSort: Bool {
@@ -125,313 +131,110 @@ struct ReviewTabView: View {
     cloudSortAnswered = true
   }
 
-  static func countLine(
-    _ n: Int, elsewhere: ReviewElsewhere? = nil, period: String = "", skipped: Int = 0, importing: Bool = false
-  ) -> String {
-    guard n > 0 else {
-      if elsewhere != nil { return "Nothing to sort in \(period)" }
-      if let line = ReviewDone.skippedLine(skipped) { return "Done for now · " + line }
-      return importing ? "Everything is sorted so far" : "Everything is sorted"
-    }
-    return "\(MoneyFormat.count(n)) to sort · " + timeLine(minutes: (n + 5) / 6)
+  private var slot: SortSlot? {
+    SortSlot.of(SortSlot.Facts(asks: asksCloudSort, status: app.cloudSort?.status, importing: app.mailbox?.importing))
   }
 
-  static func timeLine(minutes: Int) -> String {
-    if minutes == 1 { return "about a minute" }
-    if minutes <= 60 { return "about \(minutes) minutes" }
-    let hours = (minutes + 30) / 60
-    return hours == 1 ? "about an hour" : "about \(MoneyFormat.count(hours)) hours"
-  }
-
-  static let emptyLine = "Transactions Hasala can't sort show up here."
-
-  static func skippedCount(_ s: LedgerState, in window: ReviewWindow) -> Int {
-    s.txns.filter { $0.inReview && window.contains($0.postedAt.date) && s.skippedReview.contains($0.id) }.count
-  }
-
-  static func orderSpoken(_ order: ReviewOrder) -> String { "Order, \(order.title)" }
-
-  @ViewBuilder private func slotCard(_ slot: SortSlot?) -> some View {
+  /// The one row above the stack. The stack needs the height, so only the first that applies shows;
+  /// the More menu and the empty state hold the rest.
+  private var above: AnyView? {
     switch slot {
-    case .ask?:
-      CloudSortAskCard(turnOn: turnOnCloudSort, notNow: cloudSortNotNow)
-    case .importing(let mail)?:
-      importingCard(mail, queued: !app.reviewCards.isEmpty)
-    case nil:
-      EmptyView()
+    case .ask?: return AnyView(askRow)
+    case .importing(let mail)?: return AnyView(importingRow(mail, queued: true))
+    case nil: break
     }
+    let doors = ReviewDoors(app: app)
+    if doors.unreadMail > 0 { return AnyView(unreadMailRow(doors)) }
+    if doors.unreadTexts > 0 { return AnyView(unreadTextsRow(doors)) }
+    return nil
   }
 
-  private func importingCard(_ mail: MailImport, queued: Bool) -> some View {
-    let disc = Circle().fill(HColor.reviewSuggestionSurface).frame(width: 32, height: 32)
-      .overlay { HIconView(.envelope, size: 16, color: HColor.actionAccent, strokeWidth: 2) }
-    let text = VStack(alignment: .leading, spacing: 4) {
-      Text(SortSlot.importingTitle(mail))
-        .hType(.headline)
-        .foregroundStyle(HColor.textPrimary)
-        .fixedSize(horizontal: false, vertical: true)
-      Text(SortSlot.importingLine(mail, queued: queued))
-        .hType(.footnote)
-        .foregroundStyle(HColor.textSecondary)
-        .fixedSize(horizontal: false, vertical: true)
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
-    return Group {
-      if typeSize.isAccessibilitySize {
-        VStack(alignment: .leading, spacing: 12) {
-          HStack(alignment: .center, spacing: 12) {
-            disc
-            Spacer(minLength: 0)
-            if mail.busy { Spinner(size: 20, track: HColor.feedbackProgressTrack) }
-          }
-          text
-        }
-      } else {
-        HStack(alignment: .top, spacing: 12) {
-          disc
-          text
-          if mail.busy { Spinner(size: 20, track: HColor.feedbackProgressTrack) }
-        }
-      }
-    }
-    .padding(20)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(cardSurface)
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(SortSlot.importingSpoken(mail, queued: queued))
-    .accessibilityAddTraits(.updatesFrequently)
-    .accessibilityIdentifier("review.slot.importing")
+  private var below: AnyView? {
+    let doors = ReviewDoors(app: app)
+    var importing: MailImport?
+    if case .importing(let mail)? = slot { importing = mail }
+    guard importing != nil || doors.any else { return nil }
+    return AnyView(
+      VStack(spacing: 12) {
+        if let importing { importingRow(importing, queued: false) }
+        if doors.unreadMail > 0 { unreadMailRow(doors) }
+        if doors.unreadTexts > 0 { unreadTextsRow(doors) }
+        if doors.pastes { pasteTextRow(doors) }
+      })
   }
 
-  private func periodRow(_ elsewhere: ReviewElsewhere?, isThisMonth: Bool) -> some View {
-    ReflowingRow(spacing: 12) {
-      PeriodPill(app.period.title, tinted: !isThisMonth) { app.sheet = .period }
-        .accessibilityIdentifier("review.tab.period")
-    } trailing: {
-      if let elsewhere {
-        Button(elsewhere.line) { app.period = elsewhere.widened }
-          .buttonStyle(.inlineLink)
-        .accessibilityHint("Shows \(elsewhere.widened.title)")
-        .accessibilityIdentifier("review.tab.elsewhere")
-      } else if !isThisMonth {
-        BackToThisMonthLink { app.period = .month(app.store.now.date.yearMonth) }
-          .accessibilityIdentifier("review.tab.backToThisMonth")
-      }
+  private var askRow: some View {
+    Button { askingCloudSort = true } label: {
+      row(CloudConsentContent.sortTheRest.title, detail: "Off unless you turn it on",
+          icon: .cloud, tint: HColor.actionAccent, surface: HColor.reviewSuggestionSurface)
     }
-  }
-
-  private var startCard: some View {
-    VStack(alignment: .leading, spacing: 16) {
-      HStack(alignment: .top, spacing: 12) {
-        VStack(alignment: .leading, spacing: 4) {
-          Text("Swipe through them")
-            .hType(HType.title3.weight(.bold))
-            .foregroundStyle(HColor.textPrimary)
-            .accessibilityAddTraits(.isHeader)
-          Text("Need, want or save. One card at a time.")
-            .hType(.footnote)
-            .foregroundStyle(HColor.textSecondary)
-            .frame(maxWidth: 200, alignment: .leading)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        Spacer(minLength: 0)
-        CardStackArt()
-      }
-      Button("Start") { app.startReview() }
-        .buttonStyle(.pill(.primary, fill: true))
-        .accessibilityIdentifier("review.tab.start")
-    }
-    .padding(20)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background {
-      RoundedRectangle(cornerRadius: HRadius.widget, style: .continuous)
-        .fill(HColor.widgetSurface)
-        .overlay {
-          RoundedRectangle(cornerRadius: HRadius.widget, style: .continuous)
-            .fill(.linearGradient(
-              Gradient(stops: [.init(color: Hue.sky.start, location: 0),
-                               .init(color: HColor.white.opacity(0), location: 0.7)])
-                .colorSpace(.perceptual),
-              startPoint: UnitPoint(x: 0.33, y: 0), endPoint: UnitPoint(x: 0.67, y: 1)))
-        }
-        .hElevation(.nearFar)
-    }
-  }
-
-  private func list(_ cards: [ReviewCardModel]) -> some View {
-    let months = ReviewEngine.months(cards, now: app.store.now)
-    return VStack(alignment: .leading, spacing: 4) {
-      ReflowingRow(spacing: 12) {
-        Text("To sort").hType(.subheadline.weight(.semibold)).foregroundStyle(HColor.textPrimary)
-          .accessibilityAddTraits(.isHeader)
-      } trailing: {
-        orderMenu
-      }
-      ForEach(months) { month in
-        if months.count > 1 {
-          Text(month.title)
-            .hType(.footnote.weight(.semibold))
-            .foregroundStyle(HColor.textSecondary)
-            .padding(.top, 10)
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityIdentifier("review.tab.month.\(month.month)")
-        }
-        ForEach(month.cards) { card in
-          let r = ReviewEngine.tabRow(card, app.store.state)
-          Button { app.startReview(at: r.id) } label: { row(r) }
-            .buttonStyle(HRowPressStyle())
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(r.spoken(hidden: app.amountsHidden))
-            .accessibilityHint("Opens the deck at this one")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityIdentifier(r.identifier)
-        }
-      }
-    }
-    .padding(.top, 14)
-    .padding(.horizontal, 16)
-    .padding(.bottom, 8)
-    .background(cardSurface)
-  }
-
-  private var orderMenu: some View {
-    Menu {
-      Picker("Order", selection: $app.reviewOrder) {
-        ForEach(ReviewOrder.allCases) { order in
-          Text(order.title).tag(order)
-        }
-      }
-    } label: {
-      HStack(spacing: 4) {
-        Text(app.reviewOrder.title)
-          .hType(.footnote.weight(.medium))
-          .foregroundStyle(HColor.textLink)
-        HIconView(.chevronDown, size: 12, color: HColor.textLink)
-      }
-      .frame(minHeight: HSpacing.targetMinimum)
-      .contentShape(Rectangle())
-    }
-    .menuStyle(.button)
-    .buttonStyle(.plain)
-    .accessibilityLabel(Self.orderSpoken(app.reviewOrder))
-    .accessibilityHint("Orders the list and the deck")
-    .accessibilityIdentifier("review.sort")
-  }
-
-  private func row(_ r: ReviewTabRow) -> some View {
-    let text = VStack(alignment: .leading, spacing: 0) {
-      Text(r.title).hType(.subheadline.weight(.semibold)).foregroundStyle(HColor.textPrimary)
-        .fixedSize(horizontal: false, vertical: true)
-      Text(r.subtitle)
-        .hType(HType(size: 13, leading: 16, weight: r.tone == .reason ? .medium : .regular, textStyle: .footnote))
-        .foregroundStyle(r.reason == nil ? tone(r.tone) : ReviewReasonStyle.ink)
-        .fixedSize(horizontal: false, vertical: true)
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
-    let trailing = VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 0) {
-      PhraseText(r.amount, hidden: app.amountsHidden)
-        .hFigure(.compact)
-        .foregroundStyle(r.isIncome ? HColor.moneyIn : HColor.moneyOut)
-      if !r.detail.isEmpty {
-        Text(r.detail)
-          .hType(HType(size: 13, leading: 16, weight: .regular, textStyle: .footnote))
-          .foregroundStyle(HColor.textSecondary)
-      }
-    }
-    return Group {
-      if typeSize.isAccessibilitySize {
-        HStack(alignment: .top, spacing: 12) {
-          MerchantMonogram(letter: r.monogram, size: 32, ring: false)
-          VStack(alignment: .leading, spacing: 4) {
-            text
-            trailing
-          }
-        }
-      } else {
-        HStack(spacing: 12) {
-          MerchantMonogram(letter: r.monogram, size: 32, ring: false)
-          text
-          trailing.fixedSize()
-        }
-      }
-    }
-    .frame(minHeight: 56)
-    .contentShape(Rectangle())
-  }
-
-  private func tone(_ t: ReviewTabRow.Tone) -> Color {
-    switch t {
-    case .reason: HColor.statusWarningForeground
-    case .suggestion: HColor.textSecondary
-    case .decide: HColor.textSecondary
-    }
-  }
-
-  private func caughtUp(_ elsewhere: ReviewElsewhere?, skipped: Int) -> some View {
-    VStack(spacing: 12) {
-      Circle().fill(HColor.statusSuccessSurface).frame(width: 56, height: 56)
-        .overlay { HIconView(.check, size: 26, color: HColor.statusSuccessForeground, strokeWidth: 2.2) }
-        .accessibilityHidden(true)
-      Text(elsewhere == nil ? (skipped > 0 ? "Done for now" : "Nothing to sort") : "Nothing to sort in \(app.period.title)")
-        .hType(HType.title3).foregroundStyle(HColor.textPrimary)
-        .multilineTextAlignment(.center)
-        .accessibilityAddTraits(.isHeader)
-      Text(elsewhere.map { "\($0.line)." } ?? ReviewDone.skippedLine(skipped).map { "\($0)." } ?? Self.emptyLine)
-        .hType(.subheadline).foregroundStyle(HColor.textSecondary)
-        .multilineTextAlignment(.center)
-        .fixedSize(horizontal: false, vertical: true)
-    }
-    .padding(.horizontal, 24)
-    .padding(.top, 28)
-    .padding(.bottom, 24)
-    .frame(maxWidth: .infinity)
-    .background(cardSurface)
+    .buttonStyle(HRowPressStyle())
     .accessibilityElement(children: .combine)
-    .accessibilityIdentifier("review.tab.empty")
+    .accessibilityAddTraits(.isButton)
+    .accessibilityIdentifier("review.cloudSort")
   }
 
-  @ViewBuilder private func unreadable(_ n: Int) -> some View {
-    if app.store.state.unreadMail.isEmpty {
-      Button {
-        app.router.open(.addTransaction)
-      } label: {
-        unreadableRow(Self.unreadableLine(n), detail: Self.unreadableDetail)
-      }
-      .buttonStyle(HRowPressStyle())
-      .accessibilityHint("Opens Add a transaction")
-      .accessibilityIdentifier("review.tab.unreadable")
-    } else {
-      Button {
-        app.router.review.append(.unreadMail)
-      } label: {
-        unreadableRow(Self.unreadableLine(n), detail: "Add each one by hand or dismiss it")
-      }
-      .buttonStyle(HRowPressStyle())
-      .accessibilityIdentifier("review.tab.unreadable")
+  private func importingRow(_ mail: MailImport, queued: Bool) -> some View {
+    row(SortSlot.importingTitle(mail), detail: SortSlot.importingLine(mail, queued: queued),
+        icon: .envelope, tint: HColor.actionAccent, surface: HColor.reviewSuggestionSurface,
+        trailing: mail.busy ? .spinner : .none)
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(SortSlot.importingSpoken(mail, queued: queued))
+      .accessibilityAddTraits(.updatesFrequently)
+      .accessibilityIdentifier("review.slot.importing")
+  }
+
+  private func unreadMailRow(_ doors: ReviewDoors) -> some View {
+    let adds = app.store.state.unreadMail.isEmpty
+    return Button { doors.openUnreadMail() } label: {
+      row(Self.unreadableLine(doors.unreadMail),
+          detail: adds ? Self.unreadableDetail : "Add each one by hand or dismiss it", icon: .envelope)
     }
+    .buttonStyle(HRowPressStyle())
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(.isButton)
+    .accessibilityHint(adds ? "Opens Add a transaction" : "")
+    .accessibilityIdentifier("review.tab.unreadable")
+  }
+
+  private func unreadTextsRow(_ doors: ReviewDoors) -> some View {
+    Button { doors.openUnreadTexts() } label: {
+      row(ReviewEngine.unreadTextLine(doors.unreadTexts),
+          detail: app.offersBankTextPaste ? Self.unreadTextsDetail : "Add each one by hand or dismiss it", icon: .chat)
+    }
+    .buttonStyle(HRowPressStyle())
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(.isButton)
+    .accessibilityIdentifier("review.tab.unreadTexts")
+  }
+
+  private func pasteTextRow(_ doors: ReviewDoors) -> some View {
+    Button { doors.paste() } label: {
+      row("Paste a bank text", detail: BankTexts.pasteDetail(usesTexts: app.usesBankTexts),
+          icon: .paper, tint: HColor.actionAccent, surface: HColor.actionAccentSubtle)
+    }
+    .buttonStyle(HRowPressStyle())
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(.isButton)
+    .accessibilityIdentifier("review.tab.pasteText")
   }
 
   static let unreadableDetail = "Add it yourself from your bank app"
 
   static let unreadTextsDetail = "Paste each again, or add it yourself"
 
-  private func unreadTexts(_ n: Int) -> some View {
-    Button {
-      app.router.review.append(.unreadTexts)
-    } label: {
-      unreadableRow(
-        ReviewEngine.unreadTextLine(n), detail: app.offersBankTextPaste ? Self.unreadTextsDetail : "Add each one by hand or dismiss it",
-        icon: .chat)
-    }
-    .buttonStyle(HRowPressStyle())
-    .accessibilityIdentifier("review.tab.unreadTexts")
-  }
-
   static func unreadableLine(_ n: Int) -> String { ReviewEngine.unreadLine(n) }
 
-  private func unreadableRow(_ title: String, detail: String, icon: HIcon = .envelope) -> some View {
-    let disc = Circle().fill(HColor.statusWarningSurface).frame(width: 32, height: 32)
-      .overlay { HIconView(icon, size: 16, color: HColor.statusWarningForeground, strokeWidth: 2) }
+  private enum RowTrailing { case chevron, spinner, none }
+
+  private func row(
+    _ title: String, detail: String, icon: HIcon,
+    tint: Color = HColor.statusWarningForeground, surface: Color = HColor.statusWarningSurface,
+    trailing: RowTrailing = .chevron
+  ) -> some View {
+    let disc = Circle().fill(surface).frame(width: 32, height: 32)
+      .overlay { HIconView(icon, size: 16, color: tint, strokeWidth: 2) }
+      .accessibilityHidden(true)
     let text = VStack(alignment: .leading, spacing: 0) {
       Text(title)
         .hType(.subheadline.weight(.semibold)).foregroundStyle(HColor.textPrimary)
@@ -445,26 +248,57 @@ struct ReviewTabView: View {
     return Group {
       if typeSize.isAccessibilitySize {
         VStack(alignment: .leading, spacing: 12) {
-          disc
+          HStack(spacing: 12) {
+            disc
+            Spacer(minLength: 0)
+            if trailing == .spinner { Spinner(size: 20, track: HColor.feedbackProgressTrack) }
+          }
           text
         }
       } else {
         HStack(spacing: 12) {
           disc
           text
-          HIconView(.chevronRight, size: HSpacing.iconSmall, color: HColor.iconSecondary)
+          switch trailing {
+          case .chevron: HIconView(.chevronRight, size: HSpacing.iconSmall, color: HColor.iconSecondary)
+          case .spinner: Spinner(size: 20, track: HColor.feedbackProgressTrack)
+          case .none: EmptyView()
+          }
         }
       }
     }
     .padding(.vertical, 14)
     .padding(.horizontal, 16)
-    .background(cardSurface)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background {
+      RoundedRectangle(cornerRadius: HRadius.widget, style: .continuous)
+        .fill(HColor.widgetSurface)
+        .hElevation(.nearFar)
+    }
     .contentShape(Rectangle())
   }
+}
 
-  private var cardSurface: some View {
-    RoundedRectangle(cornerRadius: HRadius.widget, style: .continuous)
-      .fill(HColor.widgetSurface)
-      .hElevation(.nearFar)
+/// The ways out of the deck to what Review also holds: mail and texts Hasala couldn't
+/// read, and pasting a bank text. The rows and the deck's More menu share them.
+@MainActor
+struct ReviewDoors {
+  let app: AppModel
+
+  var unreadMail: Int { ReviewEngine.unreadCount(app.store.state) }
+  var unreadTexts: Int { app.store.state.unreadTexts.count }
+  var pastes: Bool { app.offersBankTextPaste }
+  var any: Bool { pastes || unreadMail > 0 || unreadTexts > 0 }
+
+  func paste() { app.router.pasteBankText = true }
+
+  func openUnreadMail() {
+    if app.store.state.unreadMail.isEmpty {
+      app.router.open(.addTransaction)
+    } else {
+      app.router.review.append(.unreadMail)
+    }
   }
+
+  func openUnreadTexts() { app.router.review.append(.unreadTexts) }
 }

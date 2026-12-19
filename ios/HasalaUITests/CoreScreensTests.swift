@@ -208,13 +208,7 @@ final class CoreScreensTests: XCTestCase {
   @MainActor
   func testReviewDeckSortsUndoesAndCatchesUp() throws {
     let app = launchHome()
-    app.tabBars.firstMatch.buttons["Review"].tap()
-    let start = element(app, "review.tab.start")
-    XCTAssertTrue(start.waitForExistence(timeout: uiWait))
-    XCTAssertEqual(element(app, "review.tab.count").label, "6 to sort · about a minute")
-    attach(app, "Review · Tab")
-    try audit(app)
-    start.tap()
+    openReviewTab(app)
     let position = element(app, "review.position")
     XCTAssertTrue(position.waitForExistence(timeout: uiWait))
     XCTAssertEqual(position.label, "1 of 6")
@@ -289,13 +283,10 @@ final class CoreScreensTests: XCTestCase {
   }
 
   @MainActor
-  func testAToSortRowOpensTheDeckAtItsCard() throws {
-    let app = launchHome()
-    app.tabBars.firstMatch.buttons["Review"].tap()
-    let row = element(app, "review.tab.row.lulu")
-    XCTAssertTrue(row.waitForExistence(timeout: uiWait))
-    XCTAssertTrue(reveal(app, row))
-    row.tap()
+  func testADeckStartedAtACardOpensThere() throws {
+    let app = launch(scenario: "maya", arguments: reviewStart("lulu"))
+    XCTAssertTrue(element(app, "home.hero.left").waitForExistence(timeout: 15))
+    openReviewTab(app)
     let merchant = element(app, "review.merchant")
     XCTAssertTrue(merchant.waitForLabel(containing: "Lulu Hypermarket"), merchant.debugDescription)
     XCTAssertEqual(element(app, "review.position").label, "1 of 6")
@@ -312,17 +303,16 @@ final class CoreScreensTests: XCTestCase {
     element(app, "review.use").tap()
     XCTAssertTrue(merchant.waitForLabel(containing: "Dubai Taxi"), merchant.debugDescription)
     XCTAssertEqual(element(app, "review.position").label, "2 of 6")
-    element(app, "review.close").tap()
-    XCTAssertTrue(element(app, "review.tab.count").waitForLabel("5 to sort · about a minute"))
+    app.tabBars.firstMatch.buttons["Activity"].tap()
+    let chip = app.buttons["activity.chip.toReview"]
+    XCTAssertTrue(chip.waitForExistence(timeout: uiWait))
+    XCTAssertTrue(chip.label.contains("5"), chip.label)
   }
 
   @MainActor
   func testAShortDragSpringsBack() throws {
     let app = launchHome()
-    app.tabBars.firstMatch.buttons["Review"].tap()
-    let start = element(app, "review.tab.start")
-    XCTAssertTrue(start.waitForExistence(timeout: uiWait))
-    start.tap()
+    openReviewTab(app)
     let merchant = element(app, "review.merchant")
     XCTAssertTrue(merchant.waitForLabel(containing: "ADCB ATM withdrawal"), merchant.debugDescription)
     let middle = element(app, "review.card").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
@@ -338,10 +328,7 @@ final class CoreScreensTests: XCTestCase {
   @MainActor
   func testReviewDeckWithReduceMotion() throws {
     let app = launchHome(motion: "reduce")
-    app.tabBars.firstMatch.buttons["Review"].tap()
-    let start = element(app, "review.tab.start")
-    XCTAssertTrue(start.waitForExistence(timeout: uiWait))
-    start.tap()
+    openReviewTab(app)
     let position = element(app, "review.position")
     XCTAssertTrue(position.waitForLabel("1 of 6"))
 
@@ -375,8 +362,12 @@ final class CoreScreensTests: XCTestCase {
     XCTAssertTrue(element(app, "review.done").waitForExistence(timeout: uiWait))
     XCTAssertEqual(element(app, "review.done.tally").label, "6 sorted · 1 new rule")
     attach(app, "Reduce Motion · All caught up")
-    element(app, "review.close").tap()
-    XCTAssertTrue(element(app, "review.tab.count").waitForLabel("Everything is sorted"))
+    // Coming back to the tab deals a fresh deck, and nothing waits.
+    app.tabBars.firstMatch.buttons["Activity"].tap()
+    XCTAssertTrue(element(app, "activity.count").waitForExistence(timeout: uiWait))
+    openReviewTab(app)
+    XCTAssertTrue(element(app, "review.done.tally").waitForLabel("Nothing waiting to sort."))
+    XCTAssertFalse(element(app, "review.position").exists)
   }
 
   @MainActor
@@ -402,13 +393,7 @@ final class CoreScreensTests: XCTestCase {
     }
     element(app, "txn.close").tap()
 
-    app.tabBars.firstMatch.buttons["Review"].tap()
-    let start = element(app, "review.tab.start")
-    XCTAssertTrue(start.waitForExistence(timeout: uiWait))
-    attach(app, "AX3 · Review tab")
-    try audit(app, atLargeText: true)
-    XCTAssertTrue(reveal(app, start))
-    start.tap()
+    openReviewTab(app)
     XCTAssertTrue(element(app, "review.card").waitForExistence(timeout: uiWait))
     attach(app, "AX3 · Review")
     try audit(app, atLargeText: true)
@@ -416,7 +401,6 @@ final class CoreScreensTests: XCTestCase {
       XCTAssertTrue(reveal(app, element(app, id)), "could not reach \(id)")
       try audit(app, atLargeText: true)
     }
-    element(app, "review.close").tap()
   }
 
   @MainActor
@@ -457,10 +441,11 @@ final class CoreScreensTests: XCTestCase {
   @MainActor
   func testCaughtUpScenarioHasNothingToReview() throws {
     let app = launchHome("mayaCaughtUp")
-    app.tabBars.firstMatch.buttons["Review"].tap()
-    XCTAssertTrue(element(app, "review.tab.count").waitForLabel("Everything is sorted"))
-    XCTAssertTrue(element(app, "review.tab.empty").exists)
-    XCTAssertFalse(element(app, "review.tab.start").exists)
+    openReviewTab(app)
+    XCTAssertTrue(element(app, "review.done").waitForLabel("All caught up"))
+    XCTAssertEqual(element(app, "review.done.tally").label, "Nothing waiting to sort.")
+    XCTAssertFalse(element(app, "review.card").exists)
+    XCTAssertFalse(element(app, "review.position").exists)
     app.tabBars.firstMatch.buttons["Activity"].tap()
     XCTAssertTrue(element(app, "activity.count").waitForExistence(timeout: uiWait))
     XCTAssertFalse(app.staticTexts["To review"].exists)
@@ -468,13 +453,9 @@ final class CoreScreensTests: XCTestCase {
 
   @MainActor
   func testAnUnverifiedSenderShowsNoWarning() throws {
-    let app = launchHome()
-    app.tabBars.firstMatch.buttons["Review"].tap()
-    let row = element(app, "review.tab.row.steam")
-    XCTAssertTrue(row.waitForExistence(timeout: uiWait))
-    XCTAssertTrue(reveal(app, row))
-    XCTAssertFalse(row.label.localizedCaseInsensitiveContains("verify"), row.label)
-    row.tap()
+    let app = launch(scenario: "maya", arguments: reviewStart("steam"))
+    XCTAssertTrue(element(app, "home.hero.left").waitForExistence(timeout: 15))
+    openReviewTab(app)
 
     let merchant = element(app, "review.merchant")
     XCTAssertTrue(merchant.waitForLabel(containing: "Steam"), merchant.debugDescription)
@@ -482,14 +463,14 @@ final class CoreScreensTests: XCTestCase {
     XCTAssertFalse(element(app, "review.reason.sender_unverified").exists)
     XCTAssertFalse(element(app, "review.reasonStrip.sender_unverified").exists)
     attach(app, "Unverified sender · Deck")
-    element(app, "review.close").tap()
 
     app.tabBars.firstMatch.buttons["Activity"].tap()
     XCTAssertTrue(element(app, "activity.count").waitForExistence(timeout: uiWait))
     element(app, "activity.chip.toReview").tap()
     let steam = element(app, "txn.steam")
     XCTAssertTrue(steam.waitForExistence(timeout: uiWait))
-    XCTAssertTrue(steam.label.contains("To review"), steam.label)
+    XCTAssertTrue(steam.label.contains("To sort"), steam.label)
+    XCTAssertFalse(steam.label.localizedCaseInsensitiveContains("verify"), steam.label)
     steam.tap()
     XCTAssertTrue(element(app, "txn.source").waitForExistence(timeout: uiWait))
     XCTAssertFalse(element(app, "txn.reviewReason.sender_unverified").exists)

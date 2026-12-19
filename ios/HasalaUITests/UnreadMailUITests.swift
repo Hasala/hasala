@@ -24,7 +24,7 @@ final class UnreadMailUITests: XCTestCase {
     let line = el(app, "review.tab.unreadable")
     XCTAssertTrue(line.waitForExistence(timeout: uiWait))
     XCTAssertTrue(line.label.contains("3 bank emails we couldn't read"), line.label)
-    XCTAssertTrue(el(app, "review.tab.count").waitForLabel("6 to sort · about a minute"), el(app, "review.tab.count").label)
+    XCTAssertTrue(el(app, "review.position").waitForLabel("1 of 6"), el(app, "review.position").label)
     attach(app, "Unread mail · Review tab")
     try audit(app)
     line.tap()
@@ -87,9 +87,12 @@ final class UnreadMailUITests: XCTestCase {
   func testTheMayaLedgerShowsNoUnreadLine() throws {
     let app = launch(scenario: "maya")
     XCTAssertTrue(el(app, "home.hero.left").waitForExistence(timeout: 15))
-    app.tabBars.firstMatch.buttons["Review"].tap()
-    XCTAssertTrue(el(app, "review.tab.start").waitForExistence(timeout: uiWait))
+    openReviewTab(app)
+    XCTAssertTrue(el(app, "review.card").waitForExistence(timeout: uiWait))
     XCTAssertFalse(el(app, "review.tab.unreadable").exists)
+    tap(app, "review.more")
+    XCTAssertTrue(app.buttons["Skip for now"].waitForExistence(timeout: uiWait))
+    XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "bank emails we")).firstMatch.exists)
   }
 
   @MainActor

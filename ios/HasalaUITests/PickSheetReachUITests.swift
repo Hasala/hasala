@@ -11,11 +11,7 @@ final class PickSheetReachUITests: XCTestCase {
   @MainActor
   func openLuluNeed(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
     XCTAssertTrue(el(app, "home.hero.left").waitForExistence(timeout: 30), file: file, line: line)
-    app.tabBars.firstMatch.buttons["Review"].tap()
-    let row = el(app, "review.tab.row.lulu")
-    XCTAssertTrue(row.waitForExistence(timeout: uiWait), file: file, line: line)
-    XCTAssertTrue(reveal(app, row), file: file, line: line)
-    row.tap()
+    openReviewTab(app, file: file, line: line)
     XCTAssertTrue(el(app, "review.merchant").waitForLabel(containing: "Lulu Hypermarket"), file: file, line: line)
     tap(app, "review.pill.need", opening: "pick.close", file: file, line: line)
     XCTAssertTrue(app.staticTexts["Need · which one?"].exists, file: file, line: line)
@@ -24,7 +20,7 @@ final class PickSheetReachUITests: XCTestCase {
 
   @MainActor
   func testTwelveProjectsKeepTheCategoriesLowAndTheSuggestionInPlace() throws {
-    let app = launch(scenario: "mayaProjects")
+    let app = launch(scenario: "mayaProjects", arguments: reviewStart("lulu"))
     openLuluNeed(app)
     let close = el(app, "pick.close")
     let projects = el(app, "pick.projects")
@@ -74,7 +70,7 @@ final class PickSheetReachUITests: XCTestCase {
 
   @MainActor
   func testTheSheetReadsAtTheLargestTextSizesWithManyProjects() throws {
-    let app = launch(scenario: "mayaProjects", arguments: Self.largeText)
+    let app = launch(scenario: "mayaProjects", arguments: Self.largeText + reviewStart("lulu"))
     openLuluNeed(app)
     let projects = el(app, "pick.projects")
     XCTAssertTrue(projects.exists)

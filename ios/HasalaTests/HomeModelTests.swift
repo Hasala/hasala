@@ -186,16 +186,16 @@ struct HomeModelTests {
     let after = home.openNotification(.review(.allTime))
     #expect(router.sheet == nil)
     #expect(router.tab == .review)
-    #expect(app.cover == nil)
+    #expect(app.reviewRequest == nil)
     #expect(app.period.isAllTime && app.period.title == "All time")
     after?()
-    #expect(app.cover == .review())
-    app.cover = nil
+    #expect(app.reviewRequest == .review())
+    app.reviewRequest = nil
     app.period = .month(YearMonth(2026, 9))
     router.open(.notifications)
     home.openNotification(.review(nil))?()
-    #expect(app.cover == .review() && app.period == .month(YearMonth(2026, 9)))
-    app.cover = nil
+    #expect(app.reviewRequest == .review() && app.period == .month(YearMonth(2026, 9)))
+    app.reviewRequest = nil
     app.period = .month(MayaLedger.october)
 
     router.tab = .plan
@@ -248,11 +248,11 @@ struct HomeModelTests {
       case .review:
         #expect(router.tab == .review)
         after?()
-        #expect(app.cover == .review())
+        #expect(app.reviewRequest == .review())
         let deck = ReviewViewModel(app: app)
         #expect(item.title == "\(deck.total) transactions to sort")
         #expect(deck.cards.contains { $0.id == "jun-shop" })
-        #expect(ReviewTabView.countLine(deck.total).hasPrefix("\(app.reviewCount) to sort"))
+        #expect(deck.total == app.reviewCount)
       case .bill(let id):
         #expect(router.tab == .home && router.home == [.bill(id)])
         let detail = try #require(BillsViewModel(app: app).detail(id))

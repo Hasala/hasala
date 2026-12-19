@@ -28,48 +28,68 @@ struct ActivityReviewModelTests {
     #expect(deck.sorted.reduce(0) { $0 + $1.counted } == 14_99 + 214_30)
     app.toastAction()
     #expect(deck.sorted.count == 2)
-    deck.close(goToActivity: true)
-    #expect(app.cover == nil && app.tab == .activity)
+    deck.seeActivity()
+    #expect(app.tab == .activity)
   }
 
   @Test func aRowStartsTheSessionAtItsCard() throws {
     let app = AppModel(store: InMemoryLedger())
     app.startReview(at: "lulu")
-    #expect(app.cover == .review(start: "lulu"))
-    let deck = try #require(app.cover).session(for: app)
+    #expect(app.reviewRequest == .review(start: "lulu"))
+    let deck = try #require(app.reviewRequest).session(for: app)
     #expect(deck.cards.map(\.id) == ["lulu", "apple", "transfer-in", "atm", "steam", "dubai-taxi"])
     #expect(deck.position == 1 && deck.total == 6)
     #expect(ReviewViewModel(app: app).cards.first?.id == "steam")
     let other = AppModel(store: InMemoryLedger())
     other.startReview(at: "atm")
-    #expect(app.cover == .review(start: "lulu"))
-    #expect(try #require(other.cover).session(for: other).cards.first?.id == "atm")
+    #expect(app.reviewRequest == .review(start: "lulu"))
+    #expect(try #require(other.reviewRequest).session(for: other).cards.first?.id == "atm")
   }
 
-  @Test func theStartCardWaitsInTheRouteUntilTheSheetCloses() throws {
+  @Test func startingAReviewShowsTheTabAndLeavesTheRequestForIt() throws {
     let app = AppModel(store: InMemoryLedger())
-    app.startReview(at: "lulu", afterSheetCloses: true)
-    #expect(app.cover == nil && app.router.nextCover == .review(start: "lulu"))
-    app.router.sheetDismissed()
-    #expect(try #require(app.cover).session(for: app).cards.first?.id == "lulu")
+    app.router.review = [.unreadMail]
+    app.startReview(at: "lulu")
+    #expect(app.tab == .review && app.router.review.isEmpty)
+    #expect(try #require(app.reviewRequest).session(for: app).cards.first?.id == "lulu")
+  }
+
+  @Test func anEmptyDeckTakesWhatArrivesAndADeckInUseKeepsItsCards() {
+    let app = AppModel(store: InMemoryLedger())
+    for id in ReviewEngine.queue(app.store.state).map(\.id) { app.perform(.archive(id, true)) }
+    let deck = ReviewViewModel(app: app)
+    #expect(deck.cards.isEmpty && deck.total == 0 && deck.waiting == 0)
+    app.perform(.archive("lulu", false))
+    #expect(deck.cards.isEmpty && deck.waiting == 1)
+    deck.refill()
+    #expect(deck.cards.map(\.id) == ["lulu"] && deck.total == 1 && deck.waiting == 0)
+
+    app.perform(.archive("apple", false))
+    deck.refill()
+    #expect(deck.cards.map(\.id) == ["lulu"] && deck.waiting == 1)
+    deck.sort("lulu", into: "groceries", alwaysUse: false, project: nil)
+    deck.refill()
+    #expect(deck.cards.isEmpty && deck.sorted.count == 1 && deck.waiting == 1)
+    deck.dealAgain()
+    #expect(deck.cards.map(\.id) == ["apple"] && deck.sorted.count == 1)
   }
 
   @Test func aRowTappedOverAnOpenDeckDoesNotSeedALaterPlainStart() throws {
     let app = AppModel(store: InMemoryLedger())
     app.startReview(at: "lulu")
     app.startReview(at: "atm")
-    #expect(app.cover == .review(start: "atm") && CoverRoute.review(start: "atm").id == CoverRoute.review(start: "lulu").id)
-    app.cover = nil
+    #expect(app.reviewRequest == .review(start: "atm"))
+    app.reviewRequest = nil
     app.startReview()
-    #expect(app.cover == .review())
-    #expect(try #require(app.cover).session(for: app).cards.first?.id == "steam")
+    #expect(app.reviewRequest == .review())
+    #expect(try #require(app.reviewRequest).session(for: app).cards.first?.id == "steam")
     app.startReview(at: "atm")
-    app.cover = nil
+    app.reviewRequest = nil
     app.startReview(over: .allTime)
-    #expect(try #require(app.cover).session(for: app).cards.first?.id != "atm")
-    app.cover = nil
+    #expect(try #require(app.reviewRequest).session(for: app).cards.first?.id != "atm")
+    app.reviewRequest = nil
     app.startReview(at: "lulu")
-    #expect(try #require(app.cover).session(for: app).cards.first?.id == "lulu")
+    #expect(try #require(app.reviewRequest).session(for: app).cards.first?.id == "lulu")
   }
 
   @Test func aPickKeepsTheSuggestionInPlaceAndAnnouncesTheFiling() {
@@ -126,10 +146,8 @@ struct ActivityReviewModelTests {
     #expect(deck.sorted.map(\.merchant) == ["Corner Shop"])
     app.period = Period(YearMonth(2026, 8), YearMonth(2026, 10))
     #expect(app.reviewCount == 6)
-    #expect(ReviewTabView.emptyLine == "Transactions Hasala can't sort show up here.")
     #expect(ReviewOrder.newestFirst.title == "Newest first")
     #expect(ReviewOrder.oldestFirst.title == "Oldest first")
-    #expect(ReviewTabView.orderSpoken(.oldestFirst) == "Order, Oldest first")
   }
 
   @Test func theReviewTabFollowsThePeriodAndNamesTheRest() {
@@ -145,11 +163,6 @@ struct ActivityReviewModelTests {
     #expect(app.reviewCount == 7)
     app.period = .month(YearMonth(2026, 8))
     #expect(app.reviewCards.isEmpty)
-    #expect(ReviewTabView.countLine(0, elsewhere: app.reviewElsewhere, period: app.period.title)
-      == "Nothing to sort in August 2026")
-    #expect(ReviewTabView.countLine(0) == "Everything is sorted")
-    #expect(ReviewTabView.countLine(0, importing: true) == "Everything is sorted so far")
-    #expect(ReviewTabView.countLine(0, skipped: 2) == "Done for now · 2 skipped, back tomorrow")
     app.period = app.reviewElsewhere!.widened
     #expect(app.period == Period(YearMonth(2026, 8), MayaLedger.october))
     #expect(app.reviewCards.count == 7 && app.reviewElsewhere == nil)
@@ -181,7 +194,7 @@ struct ActivityReviewModelTests {
     let app = AppModel(store: InMemoryLedger(state: state))
     app.period = .month(YearMonth(2026, 9))
     ActivityViewModel(app: app).startReview()
-    #expect(app.cover == .review())
+    #expect(app.reviewRequest == .review())
     let deck = ReviewViewModel(app: app)
     #expect(deck.periodTitle == "September 2026" && !deck.isThisMonth)
     #expect(deck.total == 1 && deck.cards.map(\.id) == ["sep-shop"])
@@ -190,9 +203,9 @@ struct ActivityReviewModelTests {
     deck.periodChanged()
     #expect(deck.periodTitle == "All time" && deck.total == 7 && deck.total == app.reviewCount)
     #expect(deck.elsewhere == nil)
-    app.cover = nil
+    app.reviewRequest = nil
     app.open(.review)
-    #expect(app.cover == .review() && ReviewViewModel(app: app).total == 7)
+    #expect(app.reviewRequest == .review() && ReviewViewModel(app: app).total == 7)
   }
 
   @Test func aNewPeriodKeepsTheCardInFrontAndOneOrderForTheSession() {
@@ -228,7 +241,6 @@ struct ActivityReviewModelTests {
       .first { $0.id == "review" })
     #expect(bell.title == "11 transactions to sort")
     #expect(app.reviewCount == 11)
-    #expect(ReviewTabView.countLine(ReviewEngine.cards(app.store.state).count) == "11 to sort · about 2 minutes")
     let home = HomeViewModel(app: app)
     #expect(bell.destination == .review(.allTime))
     let after = home.openNotification(bell.destination)
@@ -236,7 +248,7 @@ struct ActivityReviewModelTests {
     #expect(app.period.isAllTime && app.period.title == "All time")
     #expect(app.period == .allTime(since: app.earliestMonth, today: MayaLedger.october))
     after?()
-    #expect(app.cover == .review())
+    #expect(app.reviewRequest == .review())
     let deck = ReviewViewModel(app: app)
     #expect(deck.periodTitle == "All time" && !deck.isThisMonth && deck.elsewhere == nil)
     #expect(app.reviewCards.count == 11 && app.reviewElsewhere == nil)
@@ -274,14 +286,6 @@ struct ActivityReviewModelTests {
   }
 
   @Test func theReviewTabSaysHowLongItTakes() {
-    #expect(ReviewTabView.countLine(6) == "6 to sort · about a minute")
-    #expect(ReviewTabView.countLine(13) == "13 to sort · about 3 minutes")
-    #expect(ReviewTabView.countLine(360) == "360 to sort · about 60 minutes")
-    #expect(ReviewTabView.countLine(400) == "400 to sort · about an hour")
-    #expect(ReviewTabView.countLine(1_284) == "1,284 to sort · about 4 hours")
-    #expect(ReviewTabView.countLine(0) == "Everything is sorted")
-    #expect(ReviewTabView.countLine(0, importing: true) == "Everything is sorted so far")
-    #expect(ReviewTabView.countLine(0, skipped: 2) == "Done for now · 2 skipped, back tomorrow")
     #expect(ActivityContent.minutes(6) == "about 1 minute")
     #expect(ActivityContent.minutes(7) == "about 2 minutes")
     #expect(ActivityContent.minutes(360) == "about 60 minutes")
@@ -374,7 +378,7 @@ struct ActivityReviewModelTests {
     activity.openBill("dewa")
     #expect(app.router.activity == [.bill("dewa")])
     activity.startReview()
-    #expect(app.cover == .review())
+    #expect(app.reviewRequest == .review())
   }
 
   @Test func aRequestFromSearchOpensActivityFiltered() {

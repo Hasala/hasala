@@ -532,6 +532,21 @@ public enum ReviewEngine {
     return (income + excluded).map(CategoryOption.init)
   }
 
+  /// The options with the most-used category first, and `first` ahead of them all.
+  /// Use counts sorted transactions; ties keep the options' own order.
+  public static func ranked(_ options: [CategoryOption], _ s: LedgerState, first: CategoryID? = nil) -> [CategoryOption] {
+    var uses: [CategoryID: Int] = [:]
+    for t in s.txns where !t.inReview {
+      if let c = t.categoryID { uses[c, default: 0] += 1 }
+    }
+    let byUse = options.enumerated().sorted { a, b in
+      let (ua, ub) = (uses[a.element.id] ?? 0, uses[b.element.id] ?? 0)
+      return ua != ub ? ua > ub : a.offset < b.offset
+    }.map(\.element)
+    guard let first, let lead = byUse.first(where: { $0.id == first }) else { return byUse }
+    return [lead] + byUse.filter { $0.id != first }
+  }
+
   public static func projectChoices(_ s: LedgerState, on date: LocalDate) -> [ProjectChoice] {
     s.projects.filter(\.isOpen).map { ProjectChoice($0, suggested: $0.covers(date)) }
   }

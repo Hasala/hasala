@@ -33,10 +33,10 @@ struct ReviewOrderTests {
   @Test func aRowStartsTheDeckAtItsCardAndReadsOnInTheChosenOrder() throws {
     let app = AppModel(store: InMemoryLedger())
     app.startReview(at: "lulu")
-    #expect(try #require(app.cover).session(for: app).cards.map(\.id) == ["lulu", "apple", "transfer-in", "atm", "steam", "dubai-taxi"])
+    #expect(try #require(app.reviewRequest).session(for: app).cards.map(\.id) == ["lulu", "apple", "transfer-in", "atm", "steam", "dubai-taxi"])
     app.reviewOrder = .oldestFirst
     app.startReview(at: "lulu")
-    #expect(try #require(app.cover).session(for: app).cards.map(\.id) == ["lulu", "dubai-taxi", "steam", "atm", "transfer-in", "apple"])
+    #expect(try #require(app.reviewRequest).session(for: app).cards.map(\.id) == ["lulu", "dubai-taxi", "steam", "atm", "transfer-in", "apple"])
   }
 
   @Test func theChoiceStaysOnThisIPhoneAcrossLaunches() throws {

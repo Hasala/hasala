@@ -117,20 +117,17 @@ struct MainView: View {
         SearchView(app: app)
       }
     }
-    .fullScreenCover(item: Bindable(app.router).cover) { cover in
-      ReviewCover(app: app, route: cover)
-    }
   }
 
   static func setAsideShowing(_ app: AppModel) -> Binding<Bool> {
     Binding(
-      get: { app.syncNotices.setAside > 0 && app.router.sheet == nil && app.router.cover == nil },
-      set: { if !$0, app.router.sheet == nil, app.router.cover == nil { app.syncNotices.acknowledgeSetAside() } })
+      get: { app.syncNotices.setAside > 0 && app.router.sheet == nil },
+      set: { if !$0, app.router.sheet == nil { app.syncNotices.acknowledgeSetAside() } })
   }
 
   private var lockedNoticeShowing: Binding<Bool> {
     Binding(
-      get: { app.bankTexts?.lockedNotice != nil && app.router.sheet == nil && app.router.cover == nil },
+      get: { app.bankTexts?.lockedNotice != nil && app.router.sheet == nil },
       set: { if !$0 { app.bankTexts?.lockedNoticeShown() } })
   }
 
@@ -148,7 +145,7 @@ struct MainView: View {
       app.router.overProfile = launch.overProfile
       app.router.transaction = launch.transaction
       app.router.sheet = launch.sheet
-      app.router.cover = launch.cover
+      app.router.reviewRequest = launch.review
     #endif
   }
 }
@@ -191,18 +188,6 @@ struct MoveMoneyHost: View {
   }
 
   var body: some View { MoveMoneySheet(model: model) }
-}
-
-private struct ReviewCover: View {
-  @Bindable var app: AppModel
-  @State private var model: ReviewViewModel
-
-  init(app: AppModel, route: CoverRoute) {
-    self.app = app
-    _model = State(initialValue: route.session(for: app))
-  }
-
-  var body: some View { ReviewDeckView(app: app, model: model) }
 }
 
 enum TabBadge {

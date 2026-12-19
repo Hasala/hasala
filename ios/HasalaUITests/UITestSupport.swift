@@ -27,6 +27,18 @@ extension XCTestCase {
     return app
   }
 
+  /// Launch arguments that make the Review tab deal its first deck starting at one card.
+  func reviewStart(_ id: String) -> [String] { ["-HasalaReviewStart", id] }
+
+  /// Shows the Review tab, which is the deck itself (or its empty state).
+  @MainActor
+  func openReviewTab(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+    let tab = app.tabBars.firstMatch.buttons["Review"]
+    XCTAssertTrue(tab.waitForExistence(timeout: 30), "no Review tab", file: file, line: line)
+    tab.tap()
+    XCTAssertTrue(el(app, "review.period").waitForExistence(timeout: uiWait), "Review did not show", file: file, line: line)
+  }
+
   @MainActor
   func el(_ app: XCUIApplication, _ id: String) -> XCUIElement {
     app.descendants(matching: .any)[id].firstMatch

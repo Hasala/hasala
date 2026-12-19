@@ -5,6 +5,8 @@ import SwiftUI
 struct ReviewDoneView: View {
   let model: any ReviewDeckModel
   var toasts: AppModel?
+  var below: AnyView?
+  var refresh: (@Sendable () async -> Void)?
   var open: (TxnID) -> Void = { _ in }
   @State private var shown = false
   @Environment(\.hMotion) private var policy
@@ -65,11 +67,15 @@ struct ReviewDoneView: View {
           summary(sorted)
             .padding(.top, 22)
         }
+        if let below {
+          below
+            .padding(.top, 22)
+        }
       }
       .padding(.horizontal, HSpacing.insetPage)
       .padding(.bottom, 24)
     }
-    .scrollBounceBehavior(.basedOnSize)
+    .refreshable { await refresh?() }
     .safeAreaInset(edge: .bottom, spacing: 0) { dock }
     .onAppear(perform: settle)
   }
@@ -81,8 +87,14 @@ struct ReviewDoneView: View {
           .buttonStyle(.pill(.primary, fill: true))
           .accessibilityIdentifier("review.showElsewhere")
       }
-      Button("See activity") { model.close(goToActivity: true) }
-        .buttonStyle(.pill(model.elsewhere == nil ? .primary : .secondary, fill: true))
+      let waiting = model.waiting
+      if waiting > 0 {
+        Button("Sort \(MoneyFormat.count(waiting)) more") { model.dealAgain() }
+          .buttonStyle(.pill(.primary, fill: true))
+          .accessibilityIdentifier("review.sortMore")
+      }
+      Button("See activity") { model.seeActivity() }
+        .buttonStyle(.pill(model.elsewhere == nil && waiting == 0 ? .primary : .secondary, fill: true))
         .accessibilityIdentifier("review.seeActivity")
       if model.canUndoLast {
         Button {

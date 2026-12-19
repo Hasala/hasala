@@ -35,18 +35,13 @@ final class ReleaseSurfaceActivityTests: ReleaseSurfaceTestCase {
 
     XCTAssertTrue(tabBar.buttons["Review"].exists)
     tabBar.buttons["Review"].tap()
-    XCTAssertTrue(el(app, "review.tab.start").waitForExistence(timeout: uiWait))
-    attach(app, "Release · Review tab")
-    assertNoPlaceholders(app, "Review tab")
-    assertPersonalAccountsOnly(app, "Review tab")
-    assertPresent(app, ["review.tab.count", "review.tab.row.lulu"], "Review tab")
-    assertAbsent(app, ["review.tab.useSuggestions"], "Review tab")
-    try audit(app)
-    el(app, "review.tab.start").tap()
+    XCTAssertTrue(el(app, "review.card").waitForExistence(timeout: uiWait))
     XCTAssertTrue(el(app, "review.position").waitForExistence(timeout: uiWait))
     attach(app, "Release · Review")
     assertNoPlaceholders(app, "Review")
-    assertPresent(app, ["review.skip", "review.pill.need", "review.pill.want", "review.pill.save",
+    assertPersonalAccountsOnly(app, "Review")
+    try audit(app)
+    assertPresent(app, ["review.period", "review.merchant", "review.skip", "review.pill.need", "review.pill.want", "review.pill.save",
                         "review.pill.transfer"], "Review")
     assertAbsent(app, ["review.viewEmail"], "Review")
     el(app, "review.more").tap()
@@ -54,7 +49,6 @@ final class ReleaseSurfaceActivityTests: ReleaseSurfaceTestCase {
     assertAbsent(app, ["View bank email"], "Review · More")
     assertNoPlaceholders(app, "Review · More")
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
-    el(app, "review.close").tap()
   }
 
   @MainActor

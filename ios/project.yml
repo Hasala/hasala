@@ -11,6 +11,8 @@ packages:
     path: HasalaKit
   HasalaCore:
     path: HasalaCore
+  HasalaSpec:
+    path: HasalaSpec
 settings:
   base:
     DEVELOPMENT_TEAM: 8CFG28JHP3
@@ -121,6 +123,7 @@ targets:
         type: syncedFolder
     dependencies:
       - target: Hasala
+      - package: HasalaSpec
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

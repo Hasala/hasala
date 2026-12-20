@@ -11,6 +11,7 @@ let package = Package(
     .library(name: "HasalaMocks", targets: ["HasalaMocks"]),
     .library(name: "HasalaWidgetData", targets: ["HasalaWidgetData"]),
   ],
+  dependencies: [.package(path: "../HasalaSpec")],
   targets: [
     .target(name: "HasalaModels"),
     .target(
@@ -21,6 +22,10 @@ let package = Package(
     .target(name: "HasalaMocks", dependencies: ["HasalaModels"]),
     .target(name: "HasalaWidgetData", dependencies: ["HasalaModels"]),
     .testTarget(
-      name: "HasalaKitTests", dependencies: ["HasalaModels", "HasalaDesign", "HasalaMocks", "HasalaWidgetData"]),
+      name: "HasalaKitTests",
+      dependencies: [
+        "HasalaModels", "HasalaDesign", "HasalaMocks", "HasalaWidgetData",
+        .product(name: "HasalaSpec", package: "HasalaSpec"),
+      ]),
   ]
 )

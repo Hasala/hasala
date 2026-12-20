@@ -38,6 +38,9 @@ let testDependencies: [String: [Target.Dependency]] = [
   "CoreSoftAuth": ["CoreCrypto"],
 ]
 
+/// The shared spec checker, for every test target.
+let spec: Target.Dependency = .product(name: "HasalaSpec", package: "HasalaSpec")
+
 let package = Package(
   name: "HasalaCore",
   platforms: [.iOS(.v26), .macOS(.v26)],
@@ -45,6 +48,7 @@ let package = Package(
   dependencies: [
     .package(url: "https://github.com/groue/GRDB.swift", exact: "7.11.1"),
     .package(url: "https://github.com/apple/swift-collections", exact: "1.7.2"),
+    .package(path: "../HasalaSpec"),
   ],
   targets: [
     core("CorePrimitives", "Primitives"),
@@ -90,19 +94,19 @@ let package = Package(
     .testTarget(
       name: "HasalaCoreConformanceTests",
       dependencies: l0 + ["CoreWire", "CoreCrypto", "CoreNorm", "CoreTemplate", "CoreExtract", "CoreMail"]
-        + ["CoreReplay", "CoreInvariants", "CoreCategorize", "CoreDomain", "CoreSoftAuth", "CoreAuth"],
+        + ["CoreReplay", "CoreInvariants", "CoreCategorize", "CoreDomain", "CoreSoftAuth", "CoreAuth", spec],
       path: "Tests/HasalaCoreConformanceTests"),
     .testTarget(
       name: "HasalaCoreE2ETests",
       dependencies: [
         "CoreSync", "CoreAuth", "CoreSoftAuth", "CoreTestSupport", "CoreDomain", "CoreReplay", "CoreInvariants",
-        "CoreCategorize", "CoreProjection", "CoreOutbox", "CoreMailbox", "CoreTemplate",
+        "CoreCategorize", "CoreProjection", "CoreOutbox", "CoreMailbox", "CoreTemplate", spec,
       ],
       path: "Tests/HasalaCoreE2ETests"),
   ]
     + unitTested.map { name in
       .testTarget(
-        name: "\(name)Tests", dependencies: [.byName(name: name)] + (testDependencies[name] ?? []),
+        name: "\(name)Tests", dependencies: [.byName(name: name), spec] + (testDependencies[name] ?? []),
         path: "Tests/\(name)Tests")
     },
   swiftLanguageModes: [.v6]

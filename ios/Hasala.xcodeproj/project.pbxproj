@@ -40,6 +40,7 @@
 		E2B53B5A5B48AE4D90CC9643 /* CoreNorm in Frameworks */ = {isa = PBXBuildFile; productRef = F88D00C4BC2E2D2BC688A281 /* CoreNorm */; };
 		E38715310C6FF1837BC06B62 /* CoreReplay in Frameworks */ = {isa = PBXBuildFile; productRef = D605C62A7FD5D29896C00517 /* CoreReplay */; };
 		E5911A14773A2AAA431100D1 /* HasalaText in Frameworks */ = {isa = PBXBuildFile; productRef = BA9C1C8857F509FBACB86EEA /* HasalaText */; };
+		EA56892993759130D28DB7D9 /* HasalaSpec in Frameworks */ = {isa = PBXBuildFile; productRef = 4920B84B4BA65D0242224884 /* HasalaSpec */; };
 		F70634DEC62DC7B5C0E9BBF8 /* CoreTemplate in Frameworks */ = {isa = PBXBuildFile; productRef = 8F2600A9A70788619D5B584F /* CoreTemplate */; };
 		F76CBA5273D1C39F3A30EFFA /* HasalaWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A840FAB4BAAA123A3527E42D /* HasalaWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
@@ -95,6 +96,7 @@
 		A840FAB4BAAA123A3527E42D /* HasalaWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = HasalaWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		CC0A9D77736FCDBF2F5522D9 /* Widgets-Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Widgets-Release.xcconfig"; sourceTree = "<group>"; };
 		D03C6200CD72EAF3CA02AA6B /* HasalaTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = HasalaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		E5C495C5DE01A3D54518A57B /* HasalaSpec */ = {isa = PBXFileReference; lastKnownFileType = folder; name = HasalaSpec; path = HasalaSpec; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -163,6 +165,14 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		3467DF3B4F7CDF692D387857 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EA56892993759130D28DB7D9 /* HasalaSpec in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		9E1F990C8EB8CCB9D4A36D3E /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -219,6 +229,7 @@
 			children = (
 				6AC0DA4E2D6313E21DBF5E50 /* HasalaCore */,
 				2558017F5B5D3271CE609AB7 /* HasalaKit */,
+				E5C495C5DE01A3D54518A57B /* HasalaSpec */,
 			);
 			name = Packages;
 			sourceTree = "<group>";
@@ -277,6 +288,7 @@
 			buildPhases = (
 				F0AB45A04BB45137285439B4 /* Sources */,
 				A29C1B5070BD2D262C8F2777 /* Resources */,
+				3467DF3B4F7CDF692D387857 /* Frameworks */,
 			);
 			buildRules = (
 			);
@@ -288,6 +300,7 @@
 			);
 			name = HasalaTests;
 			packageProductDependencies = (
+				4920B84B4BA65D0242224884 /* HasalaSpec */,
 			);
 			productName = HasalaTests;
 			productReference = D03C6200CD72EAF3CA02AA6B /* HasalaTests.xctest */;
@@ -433,6 +446,7 @@
 			packageReferences = (
 				8A1503CEEA6D71201A4EA0F6 /* XCLocalSwiftPackageReference "HasalaCore" */,
 				6919C4AA69B33810CF4D78D5 /* XCLocalSwiftPackageReference "HasalaKit" */,
+				6F5C733CAF7462AB6CFA9921 /* XCLocalSwiftPackageReference "HasalaSpec" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 93F1151094F96D4E069FC23B /* Products */;
@@ -841,6 +855,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = HasalaKit;
 		};
+		6F5C733CAF7462AB6CFA9921 /* XCLocalSwiftPackageReference "HasalaSpec" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = HasalaSpec;
+		};
 		8A1503CEEA6D71201A4EA0F6 /* XCLocalSwiftPackageReference "HasalaCore" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = HasalaCore;
@@ -879,6 +897,10 @@
 		39F59297A15B967DDD100B2C /* CoreCrypto */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = CoreCrypto;
+		};
+		4920B84B4BA65D0242224884 /* HasalaSpec */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HasalaSpec;
 		};
 		4BE956E3E549FCEE1846BBAA /* CoreWire */ = {
 			isa = XCSwiftPackageProductDependency;

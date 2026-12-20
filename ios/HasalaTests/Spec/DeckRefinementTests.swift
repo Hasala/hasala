@@ -1,32 +1,29 @@
 import Foundation
 import HasalaMocks
 import HasalaModels
+import HasalaSpec
 import Testing
 
 @testable import Hasala
 
-/// The real deck (view model, engines and ledger) against `DeckSpec`, on every sequence of
-/// actions up to a bound. Bounded, so not a proof; exhaustive within the bound, so not a sample.
+/// The real deck (view model, engines and ledger) against `DeckSpec`.
 @MainActor
 @Suite("Review deck · refines its spec")
 struct DeckRefinementTests {
   /// Four waiting cards, two of them one merchant, so "the same merchant comes next" is in play.
   static var ledger: LedgerState {
     var s = MayaLedger.state
-    s.txns.removeAll { ["atm", "transfer-in"].contains($0.id) }
+    s.txns.removeAll { ["atm", "transfer-in", "apple"].contains($0.id) }
     var again = s.txns.first { $0.id == "lulu" }!
     again.id = "lulu-2"
     again.amount = .aed(86_10)
     again.postedAt = LocalDateTime(2026, 10, 7, 20, 15)
     s.txns.append(again)
-    s.txns.removeAll { $0.id == "apple" }
     return MockReach.refreshed(s)
   }
 
-  static let alphabet: [DeckSpec.Action] = [.sort("groceries"), .sort("shopping"), .use, .skip, .archive, .undo]
-
   /// The real thing, driven by the spec's actions.
-  struct Real {
+  final class Real {
     let app: AppModel
     let deck: ReviewViewModel
     let before: LedgerState
@@ -72,97 +69,54 @@ struct DeckRefinementTests {
       if t.inReview { return s.skippedReview.contains(id) ? .skipped : .waiting }
       return t.categoryID.map { .filed($0) }
     }
+
+    /// Every way the deck differs from the spec, plus what must hold whatever the spec
+    /// says: nothing is lost, no amount moves, nothing outside the deal changes.
+    func differences(from spec: DeckSpec) -> [String] {
+      var out: [String] = []
+      if deck.cards.map(\.id) != spec.remaining { out.append("cards \(deck.cards.map(\.id)) ≠ \(spec.remaining)") }
+      if deck.total != spec.total { out.append("total \(deck.total) ≠ \(spec.total)") }
+      if deck.position != spec.position { out.append("position \(deck.position) ≠ \(spec.position)") }
+      if deck.sorted.map(\.id) != spec.filed { out.append("done list \(deck.sorted.map(\.id)) ≠ \(spec.filed)") }
+      if deck.canUndoLast != spec.canUndo { out.append("can undo \(deck.canUndoLast) ≠ \(spec.canUndo)") }
+      for id in spec.order where fate(id) != spec.fate[id] {
+        out.append("\(id) is \(String(describing: fate(id))), spec says \(String(describing: spec.fate[id]))")
+      }
+      let now = app.store.state
+      if now.txns.map(\.id) != before.txns.map(\.id) { out.append("a transaction came or went") }
+      if now.txns.map(\.amount) != before.txns.map(\.amount) { out.append("an amount changed") }
+      for (a, b) in zip(before.txns, now.txns) where !deal.contains(a.id) && a != b {
+        // Cards outside the deal may only gain a last-pick hint from a filing next door.
+        var b = b
+        b.lastPick = a.lastPick
+        if a != b { out.append("\(a.id), not in the deck, changed") }
+      }
+      return out
+    }
   }
 
-  /// Every way the real deck can differ from the spec after the same actions, in words.
-  static func differences(_ real: Real, _ spec: DeckSpec) -> [String] {
-    var out: [String] = []
-    if real.deck.cards.map(\.id) != spec.remaining { out.append("cards \(real.deck.cards.map(\.id)) ≠ \(spec.remaining)") }
-    if real.deck.total != spec.total { out.append("total \(real.deck.total) ≠ \(spec.total)") }
-    if real.deck.position != spec.position { out.append("position \(real.deck.position) ≠ \(spec.position)") }
-    if real.deck.sorted.map(\.id) != spec.filed { out.append("done list \(real.deck.sorted.map(\.id)) ≠ \(spec.filed)") }
-    if real.deck.canUndoLast != spec.canUndo { out.append("can undo \(real.deck.canUndoLast) ≠ \(spec.canUndo)") }
-    for id in spec.order where real.fate(id) != spec.fate[id] {
-      out.append("\(id) is \(String(describing: real.fate(id))), spec says \(String(describing: spec.fate[id]))")
-    }
-    return out
-  }
-
-  /// What must hold in every state, whatever the spec says: nothing is lost and no money moves.
-  static func broken(_ real: Real) -> [String] {
-    let (was, now) = (real.before, real.app.store.state)
-    var out: [String] = []
-    if now.txns.map(\.id) != was.txns.map(\.id) { out.append("a transaction came or went") }
-    if now.txns.map(\.amount) != was.txns.map(\.amount) { out.append("an amount changed") }
-    for (a, b) in zip(was.txns, now.txns) where !real.deal.contains(a.id) && a != b {
-      // Cards outside the deal may only gain a last-pick hint from a filing next door.
-      var b = b
-      b.lastPick = a.lastPick
-      if a != b { out.append("\(a.id), not in the deck, changed") }
-    }
-    return out
-  }
-
-  static func run(_ actions: [DeckSpec.Action]) -> (failure: String?, took: [Bool]) {
-    let real = Real()
-    var spec = real.spec
-    var took: [Bool] = []
-    for (i, action) in actions.enumerated() {
-      let wanted = spec.apply(action)
-      let did = real.apply(action)
-      took.append(wanted)
-      let trail = actions[...i].map(\.description).joined(separator: ", ")
-      if wanted != did { return ("after [\(trail)]: the spec \(wanted ? "takes" : "refuses") \(action), the deck \(did ? "takes" : "refuses") it", took) }
-      let wrong = differences(real, spec) + broken(real)
-      if let first = wrong.first { return ("after [\(trail)]: \(first)" + (wrong.count > 1 ? " (+\(wrong.count - 1) more)" : ""), took) }
-    }
-    return (nil, took)
-  }
+  static let twin = Twin<DeckSpec, Real>(
+    make: { Real() },
+    apply: { real, action in real.apply(action) },
+    differences: { real, spec in real.differences(from: spec) })
 
   @Test func theDealMatchesBeforeAnythingHappens() {
     let real = Real()
     #expect(real.spec.remaining == ["steam", "dubai-taxi", "lulu", "lulu-2"])
-    #expect(Self.differences(real, real.spec).isEmpty)
+    #expect(real.differences(from: real.spec).isEmpty)
   }
 
-  /// Every sequence of up to `depth` actions. A sequence is cut short at the first action the
-  /// spec refuses (after checking the deck refuses it too), so no time goes on dead branches.
-  /// Depth 5 runs in a few seconds; set HASALA_SPEC_DEPTH=6 (about 20,000 sequences, over a minute) for the deep run.
-  @Test(arguments: [Int(ProcessInfo.processInfo.environment["HASALA_SPEC_DEPTH"] ?? "") ?? 5])
-  func everyShortSequenceAgrees(depth: Int) {
-    var failures: [String] = []
-    var checked = 0
-    var frontier: [[DeckSpec.Action]] = [[]]
-    for _ in 0..<depth {
-      var next: [[DeckSpec.Action]] = []
-      for prefix in frontier {
-        for action in Self.alphabet {
-          let sequence = prefix + [action]
-          let (failure, took) = Self.run(sequence)
-          checked += 1
-          if let failure {
-            if failures.count < 5 { failures.append(failure) }
-            continue
-          }
-          if took.last == true { next.append(sequence) }
-        }
-      }
-      frontier = next
-      if !failures.isEmpty { break }
-    }
-    #expect(failures.isEmpty, "\(failures.joined(separator: "\n"))")
-    print("deck refinement: \(checked) sequences checked to depth \(depth)")
+  /// Every sequence until no new spec state appears, which for four cards is every
+  /// state the deck can reach.
+  @Test func everyReachableStateAgrees() throws {
+    let coverage = try explore(from: Real().spec, Self.twin, depth: 30)
+    print("deck: \(coverage)")
   }
 
-  /// The deck always ends: with no undo, every action passes exactly one card.
-  @Test func withoutUndoEveryActionPassesOneCard() {
-    let real = Real()
-    var left = real.deck.cards.count
-    for action in [DeckSpec.Action.skip, .use, .sort("shopping"), .archive] {
-      #expect(real.apply(action))
-      left -= 1
-      #expect(real.deck.cards.count == left)
-    }
-    #expect(real.deck.cards.isEmpty)
+  /// The deck may keep state the spec does not, so also every sequence of four
+  /// steps with no shortcut, and long random walks.
+  @Test func everyShortSequenceAndLongWalksAgree() throws {
+    try explore(from: Real().spec, Self.twin, depth: 4, remember: false)
+    try walk(from: Real().spec, Self.twin, walks: 100, steps: 30)
   }
 }

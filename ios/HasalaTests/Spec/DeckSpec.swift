@@ -1,19 +1,20 @@
 import HasalaModels
+import HasalaSpec
 
 /// What the Review deck is supposed to do, written as a few lines of plain state.
 ///
 /// This is the specification: it knows nothing of the ledger, the engines or the view model.
 /// `DeckRefinementTests` runs every short sequence of actions on this and on the real deck and
 /// requires that they agree, so a rule that lives only in the app (or only here) fails there.
-struct DeckSpec: Equatable {
-  struct Card: Equatable {
+struct DeckSpec: Spec {
+  struct Card: Hashable {
     let id: TxnID
     /// Payments to one merchant share a group; filing one brings the others up next.
     let group: String
     var suggestion: CategoryID?
   }
 
-  enum Fate: Equatable {
+  enum Fate: Hashable {
     case waiting
     case skipped
     case archived
@@ -41,6 +42,8 @@ struct DeckSpec: Equatable {
     }
   }
 
+  /// The categories a sort may pick in a check. Two are enough to tell filings apart.
+  let categories: [CategoryID]
   private(set) var cards: [TxnID: Card]
   /// The deal. Cards never leave it; a card that is no longer waiting is simply passed over.
   private(set) var order: [TxnID]
@@ -51,11 +54,14 @@ struct DeckSpec: Equatable {
   /// What the merchant's cards suggested before the last filing, for undo to put back.
   private var suggestionsBefore: [TxnID: CategoryID?] = [:]
 
-  init(deal: [Card]) {
+  init(deal: [Card], categories: [CategoryID] = ["groceries", "shopping"]) {
+    self.categories = categories
     cards = Dictionary(uniqueKeysWithValues: deal.map { ($0.id, $0) })
     order = deal.map(\.id)
     fate = Dictionary(uniqueKeysWithValues: deal.map { ($0.id, .waiting) })
   }
+
+  var actions: [Action] { categories.map { .sort($0) } + [.use, .skip, .archive, .undo] }
 
   var remaining: [TxnID] { order.filter { fate[$0] == .waiting } }
   var top: TxnID? { remaining.first }

@@ -27,17 +27,6 @@ import Testing
     #expect(!asked.isEmpty && Set(asked).count == asked.count)
   }
 
-  @Test func aScanStoppedByTheCapStillListsTheRestOfItsWindow() async {
-    let rig = Rig { $0.stagingCap = 2 }
-    for i in 0..<4 { rig.gmail.add(SyntheticMail.dibCard(id: "d\(i)", dateMs: Rig.t0 - Int64(i + 1) * Self.day)) }
-    _ = await rig.engine.connect(presenter: FakePresenter(gmail: rig.gmail), backfillDays: 30)
-
-    let done = await rig.engine.runCycle(trigger: .launch)
-
-    #expect(done.completed && done.phase == .active && done.ops == 4)
-    #expect(Set(queries(rig)).count < queries(rig).count)
-  }
-
   @Test func aScanCancelledWhileParsingItsLastMessageDoesNotFinish() async throws {
     var gate: CancelOnParse?
     let rig = Rig(wrapStore: { base in

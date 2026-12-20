@@ -7,6 +7,8 @@ import Testing
 private func hex(_ s: String) -> Data { try! Hex.decode(s) }
 private func utf8(_ s: String) -> Data { Data(s.utf8) }
 
+// Codec round trips and canonical forms, UTF-8 decoding, AES-GCM and Ed25519 round trips and
+// tamper rejection, gzip round trips and caps, and constant-time equality are in PrimitivesSpec.swift.
 @Suite("sha256 and hmac")
 struct HashingTests {
   @Test("FIPS 180-2 vectors, including a million 'a'")
@@ -73,34 +75,6 @@ struct AESGCMTests {
         == "cea7403d4d606b6e074ec5d3baf39d18d0d1c8a799996bf0265b98b5d48ab919")
   }
 
-  @Test("round-trips with associated data")
-  func roundTrip() throws {
-    let key = try SystemRandom().bytes(32)
-    let nonce = try SystemRandom().bytes(12)
-    let sealed = try AESGCM.seal(key: key, nonce: nonce, aad: utf8("hasala-aad"), plaintext: utf8("the private half"))
-    #expect(sealed.count == 16 + 16)
-    #expect(try AESGCM.open(key: key, nonce: nonce, aad: utf8("hasala-aad"), sealed: sealed) == utf8("the private half"))
-  }
-
-  @Test("a wrong key, nonce, aad or tag is one rejection, never a wrong plaintext")
-  func rejections() throws {
-    let r = SystemRandom()
-    let key = try r.bytes(32)
-    let nonce = try r.bytes(12)
-    let sealed = try AESGCM.seal(key: key, nonce: nonce, aad: utf8("aad"), plaintext: utf8("secret"))
-    var flipped = sealed
-    flipped[flipped.count - 1] ^= 1
-    for attempt: () throws -> Data in [
-      { try AESGCM.open(key: try r.bytes(32), nonce: nonce, aad: utf8("aad"), sealed: sealed) },
-      { try AESGCM.open(key: key, nonce: try r.bytes(12), aad: utf8("aad"), sealed: sealed) },
-      { try AESGCM.open(key: key, nonce: nonce, aad: utf8("aad!"), sealed: sealed) },
-      { try AESGCM.open(key: key, nonce: nonce, aad: utf8("aad"), sealed: flipped) },
-      { try AESGCM.open(key: key, nonce: nonce, aad: utf8("aad"), sealed: Data(count: 15)) },
-    ] {
-      #expect(throws: PrimitivesError.authenticationFailed) { try attempt() }
-    }
-  }
-
   @Test("a key that is not 32 bytes, or a nonce that is not 12, is refused")
   func lengths() {
     #expect(throws: PrimitivesError.self) {
@@ -141,28 +115,6 @@ struct SignatureTests {
     #expect(!Ed25519.verify(publicKey: hex(rfc8032Test2Public), signature: rfc8032Test2Signature, message: hex("73")))
   }
 
-  @Test("CryptoKit's signatures verify, and are not compared byte for byte")
-  func signThenVerify() throws {
-    let msg = utf8("hasala-writer-registration")
-    let a = try Ed25519.sign(seed: rfc8032Test1Seed, message: msg)
-    let b = try Ed25519.sign(seed: rfc8032Test1Seed, message: msg)
-    #expect(a.count == 64 && b.count == 64)
-    #expect(Ed25519.verify(publicKey: hex(rfc8032Test1Public), signature: a, message: msg))
-    #expect(Ed25519.verify(publicKey: hex(rfc8032Test1Public), signature: b, message: msg))
-    #expect(!Ed25519.verify(publicKey: hex(rfc8032Test2Public), signature: a, message: msg))
-    var tampered = a
-    tampered[0] ^= 1
-    #expect(!Ed25519.verify(publicKey: hex(rfc8032Test1Public), signature: tampered, message: msg))
-  }
-
-  @Test("a generated pair is consistent, and two pairs differ")
-  func generated() throws {
-    let (seed, pub) = Ed25519.generate()
-    #expect(seed.count == 32 && pub.count == 32)
-    #expect(try Ed25519.publicKey(seed: seed) == pub)
-    #expect(Ed25519.generate().publicKey != pub)
-  }
-
   @Test("a seed that is not 32 bytes is refused; malformed keys verify false")
   func lengths() {
     #expect(throws: PrimitivesError.self) { try Ed25519.publicKey(seed: Data(count: 31)) }
@@ -184,38 +136,11 @@ struct SignatureTests {
 
 @Suite("hex, base64, base64url, base32")
 struct CodecTests {
-  @Test("hex: leading zero survives, lower case, full byte range, empty")
-  func hexRoundTrip() throws {
-    #expect(Hex.encode([0x00, 0x0f, 0xff]) == "000fff")
-    #expect(Hex.encode([0xab, 0xcd, 0xef]) == "abcdef")
-    let all = Data(0...255)
-    let s = Hex.encode(all)
-    #expect(s.utf8.count == 512 && s.hasPrefix("000102") && s.hasSuffix("fdfeff"))
-    #expect(try Hex.decode(s) == all)
-    #expect(Hex.encode([]) == "")
-    #expect(try Hex.decode("") == Data())
-  }
-
   @Test("hex: odd length, non-hex, whitespace and upper case are refused, never truncated", arguments: [
     "abc", "00zz11", "0011 22", "AABB", "0g", "\u{0660}\u{0661}",
   ])
   func hexRefusals(_ s: String) {
     #expect(throws: CodecError.notHex) { try Hex.decode(s) }
-  }
-
-  @Test("base64: padding lengths, the + and / characters, full range, empty")
-  func base64RoundTrip() throws {
-    #expect(Base64.encode([0x00, 0xff]) == "AP8=")
-    #expect(try Base64.decode("AP8=") == Data([0x00, 0xff]))
-    #expect(Base64.encode(utf8("a")) == "YQ==" && Base64.encode(utf8("ab")) == "YWI=" && Base64.encode(utf8("abc")) == "YWJj")
-    #expect(try Base64.decode("YQ==") == utf8("a"))
-    #expect(try Base64.decode("YWI=") == utf8("ab"))
-    #expect(try Base64.decode("YWJj") == utf8("abc"))
-    #expect(Base64.encode([0xff, 0xef, 0xbf]) == "/++/")
-    let all = Data(0...255)
-    #expect(try Base64.decode(Base64.encode(all)) == all)
-    #expect(Base64.encode([]) == "")
-    #expect(try Base64.decode("") == Data())
   }
 
   @Test("base64: outside the alphabet, bad length, misplaced padding are refused", arguments: [
@@ -261,12 +186,6 @@ struct CodecTests {
   func base32() throws {
     #expect(Base32.encode(hex("d2e8838f66d3baba34ce")) == "2LUIHD3G2O5LUNGO")
     #expect(try Base32.decode("2LUIHD3G2O5LUNGO") == hex("d2e8838f66d3baba34ce"))
-    let expected = ["", "AE", "AEBA", "AEBAG", "AEBAGBA", "AEBAGBAF"]
-    for n in 0...5 {
-      let bytes = Data((0..<n).map { UInt8($0 + 1) })
-      #expect(Base32.encode(bytes) == expected[n])
-      #expect(try Base32.decode(expected[n]) == bytes)
-    }
     for bad in ["A", "AEB", "AEBAGB", "ae", "AE=", "AE1", "AF"] {
       #expect(throws: CodecError.notBase32) { try Base32.decode(bad) }
     }
@@ -275,16 +194,6 @@ struct CodecTests {
 
 @Suite("utf-8 (WHATWG)")
 struct UTF8Tests {
-  @Test("encodes and decodes ASCII, 2-, 3- and 4-byte scalars and Arabic")
-  func roundTrip() {
-    #expect(UTF8Text.encode("hello") == [104, 101, 108, 108, 111])
-    #expect(UTF8Text.encode("é") == [0xc3, 0xa9])
-    #expect(UTF8Text.encode("€") == [0xe2, 0x82, 0xac])
-    #expect(UTF8Text.encode("\u{1D11E}") == [0xf0, 0x9d, 0x84, 0x9e])
-    #expect(UTF8Text.decode([0xf0, 0x9d, 0x84, 0x9e]) == "\u{1D11E}")
-    #expect(UTF8Text.decode(UTF8Text.encode("مرحبا")) == "مرحبا")
-  }
-
   @Test("invalid bytes become U+FFFD per maximal subpart, never a throw")
   func replacement() {
     #expect(UTF8Text.decode([0x61, 0xff, 0x62]) == "a\u{FFFD}b")
@@ -304,20 +213,6 @@ struct UTF8Tests {
 
 @Suite("gzip")
 struct GzipTests {
-  @Test("round-trips and emits the gzip magic, at level 9 with mtime 0")
-  func roundTrip() throws {
-    let plain = utf8(String(repeating: "the quick brown fox", count: 50))
-    let z = try Gzip.compress(plain)
-    #expect(z[0] == 0x1f && z[1] == 0x8b && z[2] == 0x08)
-    #expect(z[4..<8].allSatisfy { $0 == 0 })
-    #expect(z[8] == 0x02)
-    #expect(try Gzip.decompress(z, maxOutputBytes: 1 << 20) == plain)
-    #expect(try Gzip.decompress(try Gzip.compress(Data()), maxOutputBytes: 1024) == Data())
-    let all = Data(0...255)
-    #expect(try Gzip.decompress(try Gzip.compress(all), maxOutputBytes: 1024) == all)
-    #expect(try Gzip.compress(plain) == z)
-  }
-
   @Test("a gzip bomb is refused at the cap")
   func bomb() throws {
     let bomb = try Gzip.compress(Data(count: 4 << 20))
@@ -341,13 +236,6 @@ struct GzipTests {
     let capped = best { _ = try? Gzip.decompress(bomb, maxOutputBytes: 1024) }
     let full = best { _ = try? Gzip.decompress(bomb, maxOutputBytes: n + 1) }
     #expect(capped * 4 < full)
-  }
-
-  @Test("the cap is exact")
-  func exactCap() throws {
-    let z = try Gzip.compress(Data(repeating: 0x41, count: 1000))
-    #expect(try Gzip.decompress(z, maxOutputBytes: 1000).count == 1000)
-    #expect(throws: GzipError.overCap(999)) { try Gzip.decompress(z, maxOutputBytes: 999) }
   }
 
   @Test("truncated, corrupt, trailing-garbage and non-gzip input are refused")
@@ -407,14 +295,6 @@ struct MiscTests {
     s.wipe()
     #expect(s.withUnsafeBytes { Array($0) } == [0, 0, 0])
     #expect(SecureBytes(count: 0).count == 0)
-  }
-
-  @Test("constant-time equality")
-  func ctEquals() {
-    #expect(constantTimeEquals(Data([1, 2, 3]), Data([1, 2, 3])))
-    #expect(!constantTimeEquals(Data([1, 2, 3]), Data([1, 2, 4])))
-    #expect(!constantTimeEquals(Data([1, 2, 3]), Data([1, 2])))
-    #expect(constantTimeEquals(Data(), Data()))
   }
 }
 

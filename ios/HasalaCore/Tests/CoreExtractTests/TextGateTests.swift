@@ -42,61 +42,6 @@ struct TextGateTests {
     }
   }
 
-  @Test("a one-time-code marker is a code word beside 4 to 8 digits; a warning with no code is no marker")
-  func codeMarker() {
-    for text in ["Your OTP is 482913", "482913 is your code", "OTP 482913 for your purchase", "OTP: 4829", "رمز التحقق 482913", "482913 هو OTP"] {
-      #expect(TextGate.neverAPayment(text) == .drop(.oneTimeCode), "\(text)")
-    }
-    for text in ["Never share your OTP with anyone", "Auth code 482913 for AED 20.00 at SHOP", "Card ending 1234 code", "OTP 12 is short"] {
-      #expect(TextGate.neverAPayment(text) == .pass(marked: false), "\(text)")
-    }
-  }
-
-  @Test("a code after its code word and a few words, quoted or in Arabic word order, is a one-time-code marker")
-  func codeMarkerWordOrders() {
-    for text in [
-      "The One Time Password (OTP) for SAMPLE APP login is 482913, valid for 5 minutes", "The OTP for SAMPLE SHOP is \"482913\" valid for 5 minutes",
-      "Your OTP for example.com purchase is 482913", "Passcode to sign in to SAMPLE APP: 482913", "482913 كلمة المرور الخاصة بك لمرة واحدة",
-      "482913 كلمة السر لمرة واحدة", "إن كلمة السر لمرة واحدة الخاصة بك هي 482913", "رمز التحقق الخاص بك هو 482913", "482913 رمز التحقق الخاص بك",
-    ] {
-      #expect(TextGate.neverAPayment(text) == .drop(.oneTimeCode), "\(text)")
-      #expect(TextGate.neverAPayment(text + "\n" + Self.paymentLine) == .pass(marked: true), "\(text)")
-    }
-    for text in [
-      "Purchase of AED 20.00 at SAMPLE SHOP. Do not share your OTP for any reason. Available balance is 1234.56",
-      "Never share your OTP for any reason. Your balance is 1,234.00", "رمز المتجر لدى SAMPLE SHOP هو 1234.56",
-    ] {
-      #expect(TextGate.neverAPayment(text) == .pass(marked: false), "\(text)")
-    }
-  }
-
-  @Test("a wrong PIN or a wrong card verification code is a declined marker")
-  func wrongPinMarker() {
-    for text in [
-      "تم ادخال رقم سري خاطئ لبطاقتك المنتهية بالرقم XX1234", "تم إدخال رمز تحقق غير صحيح لبطاقتك XX1234", "الرقم السري غير صحيح للبطاقة XX1234",
-      "Incorrect PIN entered on your card ending 1234", "Wrong CVV entered for your card ending 1234",
-    ] {
-      #expect(TextGate.neverAPayment(text) == .drop(.declined), "\(text)")
-      #expect(TextGate.neverAPayment(text + "\n" + Self.paymentLine) == .pass(marked: true), "\(text)")
-    }
-  }
-
-  @Test("an authorisation or approval code line beside a payment is no one-time-code marker, in any spelling")
-  func approvalCodes() {
-    for line in [
-      "Authorisation code 123456", "Authorization code: 123456", "Auth. code 123456", "AUTH CODE 123456", "Auth-code 123456",
-      "Approval code 123456", "Appr. code: 123456", "Ref code 123456", "Ref. code 123456", "Reference code 123456",
-      "Transaction code 123456", "Txn code 123456", "Trx code 123456", "Authorisation  code 123456",
-    ] {
-      let text = "Purchase of AED 50.00 at SAMPLE SHOP with card ending 1234. \(line)"
-      #expect(TextGate.neverAPayment(text) == .pass(marked: false), "\(line)")
-      #expect(TextGate.hasPaymentShape(text, lenient: true), "\(line)")
-    }
-    for text in ["Your code 123456", "Use code 123456 to log in", "Security code 123456", "PIN 1234 for your card"] {
-      #expect(TextGate.neverAPayment(text) == .drop(.oneTimeCode), "\(text)")
-    }
-  }
-
   @Test("notice markers are phrases: registered, activated and registration alone in a payment text drop nothing")
   func noticePhrases() {
     for text in [
@@ -244,19 +189,10 @@ struct TextGateTests {
     #expect(TextGate.notice("شراء 2 واحصل على 1 مجانا. عرض لفترة محدودة") == .promotion)
   }
 
-  @Test("a promo, voucher or coupon code is no one-time-code marker")
-  func promoCodes() {
-    for line in ["Promo code 1234", "Promo code: 123456", "Voucher code 98765", "Coupon code 4321", "Discount code 5555"] {
-      #expect(TextGate.neverAPayment("Paid AED 20.00 at SAMPLE SHOP. \(line) for 10% off") == .pass(marked: false), "\(line)")
-    }
-  }
-
-  @Test("a marker drops a text only when it has no transaction clause; with one, the text goes on marked")
-  func markersAndClauses() {
-    #expect(TextGate.neverAPayment("Your purchase of AED 20.00 at SHOP was declined.") == .drop(.declined))
-    #expect(TextGate.neverAPayment("AED 20.00 has been debited. Do not share OTP 482913.") == .pass(marked: true))
-    #expect(TextGate.neverAPayment("تم خصم 20.00 من حسابك. رمز التحقق 482913") == .pass(marked: true))
-    #expect(TextGate.neverAPayment("تم رفض عملية شراء بمبلغ 20.00") == .drop(.declined))
+  @Test("a notice or promotion marker is none beside a transaction clause; a future-tense amount is no clause")
+  func noticesAndClauses() {
+    // The drop-or-marked rule over marker wordings is TextGateSpec.markers; a future-tense
+    // amount is no clause:
     #expect(TextGate.neverAPayment("AED 20.00 will be debited. OTP 482913") == .drop(.oneTimeCode))
     #expect(TextGate.notice("Get 5% cashback on every purchase above AED 100. T&C apply.") == .promotion)
     #expect(TextGate.notice("Purchase of AED 20.00 at SHOP was successful.\nT&C apply") == nil)
@@ -285,14 +221,4 @@ struct TextGateTests {
     for t in ["Hasala test 2", "hasala", "Hasala testing", "test hasala"] { #expect(!TextGate.isSetUpTest(t), "\(t)") }
   }
 
-  @Test("a merchant from a person's text comes only from a card-purchase label, first 4 words, at most 40 bytes")
-  func merchant() {
-    #expect(TextGate.cardPurchaseMerchant("Paid AED 20 at SAMPLE BAKERY ONE TWO THREE", merchant: "SAMPLE BAKERY ONE TWO THREE") == "SAMPLE BAKERY ONE TWO")
-    #expect(TextGate.cardPurchaseMerchant("Merchant: SAMPLE SHOP", merchant: "SAMPLE SHOP") == "SAMPLE SHOP")
-    #expect(TextGate.cardPurchaseMerchant("شراء 20 درهم لدى متجر مثال", merchant: "متجر مثال") == "متجر مثال")
-    #expect(TextGate.cardPurchaseMerchant("Sent AED 20 to SAMPLE PERSON", merchant: "SAMPLE PERSON") == "")
-    #expect(TextGate.cardPurchaseMerchant("Received AED 20 from SAMPLE PERSON", merchant: "SAMPLE PERSON") == "")
-    #expect(TextGate.cardPurchaseMerchant("Paid at the gate", merchant: nil) == "")
-    #expect(TextGate.limited(String(repeating: "x", count: 60)).utf8.count == 40)
-  }
 }

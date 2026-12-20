@@ -33,6 +33,8 @@ final class StreamRandom: RandomSource {
 let testUser = UserID("6f1c2b9e-4d3a-4f5b-8c7d-0e1f2a3b4c5d")!
 let testWriter = WriterID("ios-0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d")!
 
+// Phrase round trips and spelling, frame seal/open and tampering, wraps and LooksSealed sizes
+// are in CryptoSpec.swift.
 @Suite("CoreCrypto: registry and wordlist")
 struct RegistryAndWordlistTests {
   @Test("43 domain strings, D01-D43, unique, all hasala/v1/")
@@ -74,31 +76,6 @@ struct PhraseTests {
     #expect(try Phrase.entropy(typed: words).withUnsafeBytes { Data($0) } == e)
   }
 
-  @Test("random entropies round-trip")
-  func roundTrip() throws {
-    let r = StreamRandom(seed: "phrase")
-    for _ in 0..<50 {
-      let e = try Phrase.generate(random: r)
-      let w = try Phrase.words(entropy: e)
-      #expect(try Phrase.entropy(words: w).withUnsafeBytes { Data($0) } == e.withUnsafeBytes { Data($0) })
-    }
-  }
-
-  @Test(
-    "normalization: case, NBSP, U+202F, full-width, tabs, newlines, BOM, outer space",
-    arguments: [
-      "OZONE drill grab fiber curtain grace pudding thank cruise elder eight picnic",
-      "  ozone\u{00A0}drill\u{202F}grab\tfiber\ncurtain\r\ngrace  pudding\u{3000}thank cruise elder eight picnic \u{FEFF}",
-      "\u{FF4F}\u{FF5A}\u{FF4F}\u{FF4E}\u{FF45} drill grab fiber curtain grace pudding thank cruise elder eight picnic",
-    ])
-  func normalization(_ typed: String) throws {
-    #expect(
-      Phrase.normalize(typed) == "ozone drill grab fiber curtain grace pudding thank cruise elder eight picnic".split(
-        separator: " "
-      ).map(String.init))
-    #expect(try Phrase.entropy(typed: typed).withUnsafeBytes { Data($0) } == (try Hex.decode("9e885d952ad362caeb4efe34a8e91bd2")))
-  }
-
   @Test("errors: length, unknown word (no prefix, no accent), checksum")
   func errors() {
     let good = "ozone drill grab fiber curtain grace pudding thank cruise elder eight picnic"
@@ -128,13 +105,6 @@ struct PredicateTests {
     b[1] = 0; b[2] = 0; b[3] = 0; b[4] = 1
     b[5] = UInt8(l >> 8); b[6] = UInt8(l & 0xff)
     return b
-  }
-
-  @Test("every bucket passes; every other size is `bucket`", arguments: FrameV3.buckets)
-  func buckets(_ n: Int) {
-    #expect(LooksSealed.check(Self.passing(n)) == nil)
-    #expect(LooksSealed.check(Self.passing(n)[0..<(n - 1)]) == .bucket)
-    #expect(LooksSealed.check(Self.passing(n) + [0]) == .bucket)
   }
 
   @Test("each check, in order")

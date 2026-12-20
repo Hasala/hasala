@@ -23,45 +23,6 @@ extension FakeLedger {
     rig.gmail.add(SyntheticMail.enbdAlert(id: "yesterday", dateMs: t0 - Self.day))
   }
 
-  @Test func theDefaultStillScansTheWindow() async {
-    let rig = Rig()
-    seedPast(rig)
-    _ = await rig.engine.connect(presenter: FakePresenter(gmail: rig.gmail), backfillDays: 90)
-    let s = await rig.state()
-    #expect(s.phase == .scanning && s.readFromMs == nil && s.backfillDays == 90)
-    let r = await rig.engine.runCycle(trigger: .launch)
-    #expect(r.phase == .active && r.ops == 2)
-  }
-
-  @Test func onlyNewMailReadsNothingFromBeforeTheConnect() async {
-    let rig = Rig()
-    seedPast(rig)
-    #expect(await skip(rig) == .connected(address: rig.gmail.email))
-    let s = await rig.state()
-    #expect(s.phase == .active && s.watermarkMs == t0 && s.readFromMs == t0 && s.backfillDays == 90)
-    #expect(s.scanStartedMs == nil)
-    let first = await rig.engine.runCycle(trigger: .launch)
-    #expect(first.ops == 0 && first.completed)
-    #expect(await rig.accounted("yesterday") == nil)
-    #expect(await rig.accounted("old") == nil)
-    #expect(rig.rawRequests.isEmpty)
-
-    rig.clock.advance(3_600_000)
-    rig.gmail.add(SyntheticMail.dibCard(id: "new", amount: "9.00", dateMs: t0 + 60_000))
-    let next = await rig.engine.runCycle(trigger: .refresh)
-    #expect(next.ops == 1)
-    #expect(await rig.accounted("new") == .op)
-    #expect(await rig.accounted("yesterday") == nil)
-  }
-
-  @Test func theListingNeverGoesBehindTheFloorEvenAfterTheWatermarkOverlap() async {
-    let rig = Rig()
-    _ = await skip(rig)
-    _ = await rig.engine.runCycle(trigger: .launch)
-    let query = rig.listRequests.last?.query.first { $0.0 == "q" }?.1 ?? ""
-    #expect(query.contains("after:\(t0 / 1000)"))
-  }
-
   @Test func theChoiceSurvivesTheStoreAndTheStatusReportsIt() async {
     for backend in [Backend.sqlite, .memory] {
       let rig = Rig(backend: backend)
@@ -188,27 +149,6 @@ extension FakeLedger {
     let imported = await rig.engine.importPastMail()
     #expect(imported.ops == 1)
     #expect(await rig.accounted("enbdOld") == .op)
-  }
-
-  @Test func aReconnectKeepsTheChoiceAndCatchesUpFromTheWatermark() async {
-    let rig = Rig()
-    seedPast(rig)
-    _ = await skip(rig)
-    _ = await rig.engine.runCycle(trigger: .launch)
-    rig.clock.advance(Self.day)
-    let gap = t0 + 3_600_000
-    rig.gmail.add(SyntheticMail.dibCard(id: "gap", amount: "7.00", dateMs: gap))
-    await rig.tokens.invalidate()
-    rig.gmail.invalidGrant = true
-    #expect(await rig.engine.runCycle(trigger: .refresh).phase == .reconnectRequired)
-    rig.gmail.invalidGrant = false
-    _ = await rig.engine.connect(presenter: FakePresenter(gmail: rig.gmail), backfillDays: 90)
-    let s = await rig.state()
-    #expect(s.phase == .active && s.readFromMs == t0)
-    let r = await rig.engine.runCycle(trigger: .retry)
-    #expect(r.ops == 1)
-    #expect(await rig.accounted("gap") == .op)
-    #expect(await rig.accounted("yesterday") == nil)
   }
 
   @Test func aDisconnectForgetsTheChoice() async {

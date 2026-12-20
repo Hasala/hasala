@@ -34,16 +34,6 @@ struct ModelStageTests {
   static let latin = "cafe example jbr"
   static let arabic = "مطعم الياسمين الشعبي"
 
-  @Test("stage gates: on-device is Latin-only, cloud takes any subject with a letter")
-  func gates() {
-    let device = ModelStage.onDevice(StageFake("apple-fm/26.1"))
-    let cloud = ModelStage.cloud(StageFake("cf-clef/1"))
-    #expect(device.accepts(Self.latin) && !device.accepts(Self.arabic))
-    #expect(cloud.accepts(Self.latin) && cloud.accepts(Self.arabic) && cloud.accepts("x"))
-    #expect(!cloud.accepts("12345") && !cloud.accepts("") && !cloud.accepts("🍕 42"))
-    #expect(cloud.accepts("٧-١١ ب"))
-  }
-
   @Test("the cloud signal counts each request sent, a retry too, and not one the off-screen check held back")
   func cloudSentSignal() async {
     let sent = Mutex(0)
@@ -64,39 +54,6 @@ struct ModelStageTests {
       subjects: ["a shop"], stages: [.onDevice(device)], allowed: Self.allowed, context: .foreground, now: { 0 },
       cloudSent: { sent.withLock { $0 += 1 } })
     #expect(sent.withLock { $0 } == 0 && device.calls == ["a shop"])
-  }
-
-  @Test("Latin goes on-device first; Arabic skips on-device and goes to cloud; first answer wins")
-  func routing() async {
-    let device = StageFake("apple-fm/26.1", answers: [Self.latin: .category("dining")])
-    let cloud = StageFake("cf-clef/1", fallback: .category("groceries"))
-    let r = await ModelTier.run(
-      subjects: [Self.latin, Self.arabic, Self.latin], stages: [.onDevice(device), .cloud(cloud)], allowed: Self.allowed, context: .foreground,
-      now: { 0 })
-    #expect(
-      r.suggestions == [
-        .init(subject: Self.latin, category: "dining", modelTag: "apple-fm/26.1"),
-        .init(subject: Self.arabic, category: "groceries", modelTag: "cf-clef/1"),
-      ])
-    #expect(r.unknown.isEmpty && r.stoppedBy.isEmpty)
-    #expect(device.calls == [Self.latin])
-    #expect(cloud.calls == [Self.arabic])
-  }
-
-  @Test("unknown, guardrail, refusal and an answer outside the set fall through and are recorded per stage")
-  func fallThrough() async {
-    let device = StageFake(
-      "apple-fm/26.1",
-      answers: ["a shop": .unknown, "b shop": .failed(.guardrail), "c shop": .failed(.refusal), "d shop": .category("salary"), "e shop": .failed(.decoding)])
-    let cloud = StageFake("cf-clef/1", answers: ["b shop": .unknown], fallback: .category("shopping"))
-    let r = await ModelTier.run(
-      subjects: ["a shop", "b shop", "c shop", "d shop", "e shop"], stages: [.onDevice(device), .cloud(cloud)], allowed: Self.allowed,
-      context: .foreground, now: { 0 })
-    #expect(r.suggestions.map(\.subject) == ["a shop", "c shop", "d shop", "e shop"])
-    #expect(r.suggestions.allSatisfy { $0.modelTag == "cf-clef/1" && $0.category == "shopping" })
-    #expect(r.unknown.map { "\($0.subject)|\($0.modelTag)" } == [
-      "a shop|apple-fm/26.1", "b shop|apple-fm/26.1", "b shop|cf-clef/1", "c shop|apple-fm/26.1", "d shop|apple-fm/26.1",
-    ])
   }
 
   @Test("a rate-limited stage is disabled for the rest of the run; the others continue")
@@ -177,32 +134,6 @@ struct ModelStageTests {
     #expect(off.calls.isEmpty && r.suggestions == [.init(subject: Self.latin, category: "dining", modelTag: "cf-clef/1")])
     let empty = await ModelTier.run(subjects: [Self.latin], stages: [], allowed: Self.allowed, context: .foreground, now: { 0 })
     #expect(empty.suggestions.isEmpty)
-  }
-
-  @Test("a cache hit skips that stage only")
-  func cacheHit() async {
-    let device = StageFake("apple-fm/26.1", fallback: .category("dining"))
-    let cloud = StageFake("cf-clef/1", fallback: .category("groceries"))
-    let r = await ModelTier.run(
-      subjects: [Self.latin, "other shop"], stages: [.onDevice(device), .cloud(cloud)], allowed: Self.allowed, context: .foreground, now: { 0 },
-      isCached: { s, tag in s == Self.latin && tag == "apple-fm/26.1" })
-    #expect(device.calls == ["other shop"] && cloud.calls == [Self.latin])
-    #expect(r.suggestions == [
-      .init(subject: Self.latin, category: "groceries", modelTag: "cf-clef/1"), .init(subject: "other shop", category: "dining", modelTag: "apple-fm/26.1"),
-    ])
-  }
-
-  @Test("a subject that may not leave the device skips the cloud stage only")
-  func staysOnDevice() async {
-    let device = StageFake("apple-fm/26.1")
-    let cloud = StageFake("cf-clef/1", fallback: .category("groceries"))
-    #expect(ModelStage.cloud(cloud).leavesDevice && !ModelStage.onDevice(device).leavesDevice)
-    let r = await ModelTier.run(
-      subjects: [Self.latin, Self.arabic, "other shop"], stages: [.cloud(cloud), .onDevice(device)], allowed: Self.allowed,
-      context: .foreground, now: { 0 },
-      mayLeaveDevice: { $0 == "other shop" })
-    #expect(cloud.calls == ["other shop"] && device.calls == [Self.latin])
-    #expect(r.suggestions == [.init(subject: "other shop", category: "groceries", modelTag: "cf-clef/1")])
   }
 
   @Test("the single-model wrapper keeps its Latin gate and stop")

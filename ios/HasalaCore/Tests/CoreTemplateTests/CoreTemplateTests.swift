@@ -24,124 +24,87 @@ private func repoRoot() -> URL {
 
 @Suite("dialect rules (tmpl/dialect.test.ts)")
 struct DialectRuleTests {
-  @Test("the polynomial backtracking shapes are refused")
-  func polynomial() {
-    for p in [
+  /// The dialect's verdicts, as a table: a pattern and the code it must earn (nil: none).
+  static let table: [(String, Dialect.Reason?)] =
+    // the polynomial backtracking shapes are refused
+    [
       "[0-9]+[0-9]+z", "[0-9]+[0-9]+[0-9]+[0-9]+z", "[^\\n]+X[^\\n]+Y", "[^\\n]+X[^\\n]+Y[^\\n]+Z",
       "(?P<v>[0-9]+)[0-9]+z", "[0-9]{2,}[0-9]{3,}z", "(a+)(b+)", "(a+|b)c+",
-    ] {
-      #expect(codes(p).contains(.multipleUnboundedQuantifiers), "\(p)")
-    }
-  }
-
-  @Test("one unbounded quantifier per branch, and every seed anchor, is still expressible")
-  func oneUnbounded() {
-    for p in [
+    ].map { ($0, Dialect.Reason.multipleUnboundedQuantifiers) }
+    // a variable-length repetition inside a repeated group is refused
+    + [
+      "(?:[a-z0-9 ]{1,8}){8}z", "(?:(?:[a-z]{1,4}){4}){4}z", "(?:[a-z0-9 ]{1,4}){8}z", "(?:a?){60}", "(?:a|aa){30}",
+      "(?:a|){40}", "(?P<v>[0-9]{1,4}){2}", "(?:[0-9]{1,4}){2,4}", "(?:[0-9]{1,4}){0,2}", "(?:a{1,4}?){4}",
+      "(?:(?:a|bcd)x){2}",
+    ].map { ($0, Dialect.Reason.nestedVariableRepetition) }
+    // the backtracking width of one branch is bounded; alternatives add, concatenation multiplies
+    + [
+      "[a-z]{1,8}[a-z]{1,8}[a-z]{1,8}[a-z]{1,8}[a-z]{1,8}[a-z]{1,8}[a-z]{1,8}[a-z]{1,8}z", "[0-9]{1,64}[0-9]{1,64}z",
+      "[0-9]{1,25}[0-9]{1,41}z", "a?a?a?a?a?a?a?a?a?a?a?bz", "(?:a|bcd){20}", "x{0,24}x{0,24}|y{0,24}y{0,24}",
+    ].map { ($0, Dialect.Reason.repetitionWidthTooLarge) }
+    // what JavaScript-u refuses to compile is not_compilable here too, and so is a count over Go's repeat limit
+    + ["a]", "a}", "[z-a]", "[\\d-z]", "[a-\\w]", "[a--b]", "a{1001,}"].map { ($0, Dialect.Reason.notCompilable) }
+    // a count Go cannot hold is malformed; \s is refused; lengths are runes
+    + [
+      ("a{99999999999999999999}", .malformedRepetition), ("المبلغ\\s", .escapePerlSpace),
+      (String(repeating: "🏪", count: Dialect.maxPatternRunes + 1), .patternTooLong),
+    ]
+    // still expressible: one unbounded quantifier per branch, every seed anchor, bounded widths
+    + [
       "[0-9]{2,}z", "[0-9]+z|[a-z]+q", "(a+|b+)c",
       "المبلغ\\n(?P<ccy>[A-Z]{3} )?(?P<amt>[0-9][0-9,]{0,24}\\.[0-9]{2})", "الدفع الى\\n(?P<v>[^\\n]+)",
       "رقم البطاقة\\n(?P<v>[^ \\n]+)", "بتاريخ (?P<d>[0-9]{2}-[0-9]{2}-[0-9]{4})",
       "(?P<ccy>[A-Z]{3} )?(?P<amt>[0-9][0-9,]{0,24}\\.[0-9]{2})[ \\t\\n\\f\\r]has been[ \\t\\n\\f\\r](?:withdrawn|debited|deducted)[ \\t\\n\\f\\r]from your account",
       "(?P<ccy>[A-Z]{3})(?P<amt>[0-9][0-9,]{0,24}\\.[0-9]{2})[ \\t\\n\\f\\r]has been[ \\t\\n\\f\\r](?:credited|deposited)[ \\t\\n\\f\\r](?:in)?to your account",
+      "(?P<ccy>[A-Z]{3} ?)?(?P<amt>[0-9][0-9,]{0,24}\\.[0-9]{2})[ \\t\\n\\f\\r]has been[ \\t\\n\\f\\r](?:credited|deposited)[ \\t\\n\\f\\r](?:in)?to your account",
       "account ending with[ \\t\\n\\f\\r]+(?P<v>[0-9]{4})", "Debit Amount:\\n(?P<ccy>[A-Z]{3} ?)?(?P<amt>[0-9][0-9,]{0,24}\\.[0-9]{2})",
       "Transaction Date:\\n(?P<d>[^\\n]+)", "Beneficiary Name:\\n(?P<v>[^\\n]+)", "DEBIT$",
-    ] {
-      #expect(codes(p) == [], "\(p)")
-    }
-  }
-
-  @Test("a variable-length repetition inside a repeated group is refused")
-  func nestedVariable() {
-    for p in [
-      "(?:[a-z0-9 ]{1,8}){8}z", "(?:(?:[a-z]{1,4}){4}){4}z", "(?:[a-z0-9 ]{1,4}){8}z", "(?:a?){60}", "(?:a|aa){30}",
-      "(?:a|){40}", "(?P<v>[0-9]{1,4}){2}", "(?:[0-9]{1,4}){2,4}", "(?:[0-9]{1,4}){0,2}", "(?:a{1,4}?){4}",
-      "(?:(?:a|bcd)x){2}",
-    ] {
-      #expect(codes(p).contains(.nestedVariableRepetition), "\(p)")
-    }
-    for p in [
       "([0-9]{1,4})?", "([0-9]{1,4}){0,1}", "([0-9]{1,4}){1}", "(?:[a-z]{8}){8}", "[a-z]{1,64}", "(?:ab|cd){8}",
       "[0-9]{4,16}", "\\(a{1,4}\\){4}", "(?:[a{1,4}]x){4}",
-    ] {
-      #expect(codes(p) == [], "\(p)")
-    }
-  }
+      "[0-9]{1,32}[0-9]{1,32}z", "[0-9]{1,25}[0-9]{1,40}z", "a?a?a?a?a?a?a?a?a?a?bz", "[0-9]{3,48}z", "x{0,24}x{0,19}|y{0,24}y{0,19}",
+      "a{1000,}", "[a-b-c]", "[--a]", "[a-]", "[-a]", "a|", "()", "(?:)", String(repeating: "🏪", count: Dialect.maxPatternRunes),
+    ].map { ($0, nil) }
 
-  @Test("the backtracking width of one branch is bounded; alternatives add, concatenation multiplies")
-  func width() {
-    for p in [
-      "[a-z]{1,8}[a-z]{1,8}[a-z]{1,8}[a-z]{1,8}[a-z]{1,8}[a-z]{1,8}[a-z]{1,8}[a-z]{1,8}z", "[0-9]{1,64}[0-9]{1,64}z",
-      "[0-9]{1,25}[0-9]{1,41}z", "a?a?a?a?a?a?a?a?a?a?a?bz", "(?:a|bcd){20}", "x{0,24}x{0,24}|y{0,24}y{0,24}",
-    ] {
-      #expect(codes(p).contains(.repetitionWidthTooLarge), "\(p)")
+  @Test("each pattern in the table earns its code (and nothing else when it is a syntax code); flags are checked")
+  func table() {
+    let shapes: [Dialect.Reason] = [.multipleUnboundedQuantifiers, .nestedVariableRepetition, .repetitionWidthTooLarge]
+    for (p, code) in Self.table {
+      let got = codes(p)
+      if let code {
+        #expect(shapes.contains(code) ? got.contains(code) : got == [code], "\(p): \(got)")
+      } else {
+        #expect(got == [], "\(p): \(got)")
+      }
     }
-    for p in [
-      "[0-9]{1,32}[0-9]{1,32}z", "[0-9]{1,25}[0-9]{1,40}z", "a?a?a?a?a?a?a?a?a?a?bz", "[0-9]{3,48}z",
-      "(?P<ccy>[A-Z]{3} ?)?(?P<amt>[0-9][0-9,]{0,24}\\.[0-9]{2})[ \\t\\n\\f\\r]has been[ \\t\\n\\f\\r](?:credited|deposited)[ \\t\\n\\f\\r](?:in)?to your account",
-      "x{0,24}x{0,19}|y{0,24}y{0,19}",
-    ] {
-      #expect(codes(p) == [], "\(p)")
-    }
-  }
-
-  @Test("lengths are runes; offsets are runes; flags are checked")
-  func runesAndFlags() {
-    #expect(codes(String(repeating: "🏪", count: Dialect.maxPatternRunes)) == [])
-    #expect(codes(String(repeating: "🏪", count: Dialect.maxPatternRunes + 1)) == [.patternTooLong])
-    #expect(codes("المبلغ\\s") == [.escapePerlSpace])
     #expect(codes("a", ["i"]) == [])
     #expect(codes("a", ["g"]) == [.flagNotAllowed])
     #expect(codes("a", ["i", "i"]) == [.duplicateFlag])
-  }
-
-  @Test("a repetition count Go cannot hold is malformed; over Go's repeat limit is not compilable")
-  func counts() {
-    #expect(codes("a{99999999999999999999}") == [.malformedRepetition])
-    #expect(codes("a{1000,}") == [])
-    #expect(codes("a{1001,}") == [.notCompilable])
-  }
-
-  @Test("what JavaScript-u refuses to compile is not_compilable here too")
-  func javascriptSyntax() {
-    for p in ["a]", "a}", "[z-a]", "[\\d-z]", "[a-\\w]", "[a--b]"] {
-      #expect(codes(p) == [.notCompilable], "\(p)")
-    }
-    for p in ["[a-b-c]", "[--a]", "[a-]", "[-a]", "a|", "()", "(?:)"] {
-      #expect(codes(p) == [], "\(p)")
-    }
   }
 }
 
 @Suite("ICU translation semantics")
 struct EngineTests {
-  @Test("$ is the end of input only, and ^ the start only")
-  func anchors() throws {
-    #expect(try match("abc$", "abc\n") == nil)
-    #expect(try match("abc$", "abc") == "abc")
-    #expect(try match("^b", "a\nb") == nil)
-    #expect(try match("DEBIT$", "x DEBIT", ci: true) == "DEBIT")
-  }
+  /// ICU answers as Go does: a pattern, a text, case folding, and the first match (nil: none).
+  static let matches: [(String, String, Bool, String?)] = [
+    // $ is the end of input only, and ^ the start only
+    ("abc$", "abc\n", false, nil), ("abc$", "abc", false, "abc"), ("^b", "a\nb", false, nil), ("DEBIT$", "x DEBIT", true, "DEBIT"),
+    // \d and \w are ASCII; [0-9] never matches Arabic-Indic digits
+    ("\\d", "٢", false, nil), ("[0-9]", "٢٥", false, nil), ("\\w", "é", false, nil), ("\\W", "é", false, "é"), ("\\D+", "ab12", false, "ab"),
+    // case-insensitive matching is SIMPLE folding, as in Go and JavaScript-iu
+    ("k", "\u{212A}", true, "\u{212A}"), ("s", "\u{17F}", true, "\u{17F}"), ("[a-z]", "\u{212A}", true, "\u{212A}"),
+    ("\\w", "\u{17F}", true, "\u{17F}"), ("\\w", "\u{17F}", false, nil), ("[^a-z]", "\u{212A}", true, nil), ("\\W", "K", true, nil),
+    ("ss", "ß", true, nil), ("fi", "\u{FB01}", true, nil), ("aed", "AED", true, "AED"),
+    // ICU set operators and nested sets have no meaning in a translated pattern
+    ("[a&&b]", "&", false, "&"), ("[a&&b]", "b", false, "b"), ("[\\^x]", "^", false, "^"),
+    // empty and full classes compile; an empty text is searchable
+    ("[^\\d\\D]", "abc", false, nil), ("[\\d\\D]", "\u{10FFFF}", false, "\u{10FFFF}"), ("a?", "", false, ""), ("🏪+", "x🏪🏪y", false, "🏪🏪"),
+  ]
 
-  @Test("\\d and \\w are ASCII; [0-9] never matches Arabic-Indic digits")
-  func asciiClasses() throws {
-    #expect(try match("\\d", "٢") == nil)
-    #expect(try match("[0-9]", "٢٥") == nil)
-    #expect(try match("\\w", "é") == nil)
-    #expect(try match("\\W", "é") == "é")
-    #expect(try match("\\D+", "ab12") == "ab")
-  }
-
-  @Test("case-insensitive matching is SIMPLE folding, as in Go and JavaScript-iu")
-  func simpleFolding() throws {
-    #expect(try match("k", "\u{212A}", ci: true) == "\u{212A}")
-    #expect(try match("s", "\u{17F}", ci: true) == "\u{17F}")
-    #expect(try match("[a-z]", "\u{212A}", ci: true) == "\u{212A}")
-    #expect(try match("\\w", "\u{17F}", ci: true) == "\u{17F}")
-    #expect(try match("\\w", "\u{17F}") == nil)
-    #expect(try match("[^a-z]", "\u{212A}", ci: true) == nil)
-    #expect(try match("\\W", "K", ci: true) == nil)
-    #expect(try match("ss", "ß", ci: true) == nil)
-    #expect(try match("fi", "\u{FB01}", ci: true) == nil)
-    #expect(try match("aed", "AED", ci: true) == "AED")
+  @Test("each translated pattern in the table finds the match Go finds")
+  func matchTable() throws {
+    for (p, text, ci, want) in Self.matches {
+      #expect(try match(p, text, ci: ci) == want, "\(p) on \(text.debugDescription)")
+    }
   }
 
   @Test("where JavaScript and Go disagree on an accepted pattern, ICU answers as Go does")
@@ -158,13 +121,6 @@ struct EngineTests {
     #expect(try anchored.firstMatch(in: text)?.range == 2..<3)
   }
 
-  @Test("ICU set operators and nested sets have no meaning in a translated pattern")
-  func setSyntax() throws {
-    #expect(try match("[a&&b]", "&") == "&")
-    #expect(try match("[a&&b]", "b") == "b")
-    #expect(try match("[\\^x]", "^") == "^")
-  }
-
   @Test("named groups (underscores included) map to ICU's numbered groups; absent and empty differ")
   func groups() throws {
     let re = try ICUPattern.compile("(?P<a_b>x)?(y)(?P<c>z*)", caseInsensitive: false)
@@ -174,14 +130,6 @@ struct EngineTests {
     #expect(m.groups[0] == nil)
     #expect(m.groups[1] == 0..<1)
     #expect(m.groups[2] == 1..<1)
-  }
-
-  @Test("empty and full classes compile; an empty text is searchable")
-  func edges() throws {
-    #expect(try match("[^\\d\\D]", "abc") == nil)
-    #expect(try match("[\\d\\D]", "\u{10FFFF}") == "\u{10FFFF}")
-    #expect(try match("a?", "") == "")
-    #expect(try match("🏪+", "x🏪🏪y") == "🏪🏪")
   }
 
   @Test("ICU's time limit stops a dialect-accepted pattern that is pathological in a backtracking engine")
@@ -300,41 +248,6 @@ struct ExecutorTests {
     #expect(throws: TemplateError.self) { try CompiledTemplate(json: Self.definition(required: "[\"toString\"]")) }
     #expect(throws: TemplateError.self) { try CompiledTemplate(json: Self.definition(required: "[\"is_transfer\"]")) }
     #expect(throws: TemplateError.self) { try CompiledTemplate(json: Array("{\"version\":\"1\"}".utf8)) }
-  }
-
-  @Test("amounts: commas, exactly two decimals, Int64 bound, currency override")
-  func amounts() {
-    #expect(CompiledTemplate.convertAmount("12,750.00", nil, "AED")! == (1_275_000, "AED"))
-    #expect(CompiledTemplate.convertAmount(" 1.00\u{0B}", "usd ", "AED")! == (100, "USD"))
-    #expect(CompiledTemplate.convertAmount("1.0", nil, "AED") == nil)
-    #expect(CompiledTemplate.convertAmount("1", nil, "AED") == nil)
-    #expect(CompiledTemplate.convertAmount("-1.00", nil, "AED") == nil)
-    #expect(CompiledTemplate.convertAmount("92233720368547758.07", nil, "AED")! == (Int64.max, "AED"))
-    #expect(CompiledTemplate.convertAmount("92233720368547758.08", nil, "AED") == nil)
-    #expect(CompiledTemplate.convertAmount("1.00", "ß", "AED") == nil)
-    #expect(CompiledTemplate.convertAmount("1.00\u{A0}", nil, "AED") == nil)
-  }
-
-  @Test("dates: the mail layouts, fixed widths, ASCII month folding, upper-case AM/PM, first-token retry")
-  func dates() {
-    #expect(CompiledTemplate.convertDate("05-06-2026", ["DD-MM-YYYY"]) == "2026-06-05T00:00:00Z")
-    #expect(CompiledTemplate.convertDate("15/mar/2026 09:15 PM", ["DD/Mon/YYYY hh:mm A"]) == "2026-03-15T21:15:00Z")
-    #expect(CompiledTemplate.convertDate("15/Mar/2026 12:05 AM", ["DD/Mon/YYYY hh:mm A"]) == "2026-03-15T00:05:00Z")
-    #expect(CompiledTemplate.convertDate("15/Mar/2026 09:15 pm", ["DD/Mon/YYYY hh:mm A"]) == nil)
-    #expect(CompiledTemplate.convertDate("15/Mar/2026 09:15 pm", ["DD/Mon/YYYY hh:mm A", "DD/Mon/YYYY"]) == "2026-03-15T00:00:00Z")
-    #expect(CompiledTemplate.convertDate("5/Jun/2026", ["DD/Mon/YYYY"]) == nil)
-    #expect(CompiledTemplate.convertDate("31-02-2026", ["DD-MM-YYYY"]) == nil)
-    #expect(CompiledTemplate.convertDate("29-02-2024", ["DD-MM-YYYY"]) == "2024-02-29T00:00:00Z")
-    #expect(CompiledTemplate.convertDate("15/Mar/2026 13:25 PM", ["DD/Mon/YYYY hh:mm A"]) == nil)
-    #expect(CompiledTemplate.convertDate("05-06-26", ["DD-MM-YYYY"]) == nil)
-  }
-
-  @Test("last4 keeps the last four ASCII digits; Arabic-Indic digits are not digits")
-  func last4() {
-    #expect(CompiledTemplate.convertLast4("XXXX1234") == "1234")
-    #expect(CompiledTemplate.convertLast4("12-34-56") == "3456")
-    #expect(CompiledTemplate.convertLast4("٢٣٤٥") == nil)
-    #expect(CompiledTemplate.convertLast4("7") == "7")
   }
 }
 

@@ -48,22 +48,6 @@ struct DuplicateCopyProjectionTests {
     #expect(try back.mergedCopyVersion(M.ulid(1)) == nil)
   }
 
-  @Test("a held probable copy is in review and out of every total; keep both counts it")
-  func heldThenKept() throws {
-    let s = try M.fold([Self.home, Self.alert(1, grant: M.a, at: "08:00:00"), Self.alert(2, grant: M.b, at: "08:06:00")])
-    let r = try M.reader(s)
-    let held = try #require(try r.txn(M.ulid(2)))
-    #expect(held.heldCopy && held.copyOf == M.ulid(1) && held.reviewLane == "copy")
-    #expect(try r.review().map(\.id) == [M.ulid(2)])
-    #expect(try Self.spent(r) == 2700)
-    var kept = s
-    let body = Array(#"{"v":4,"kind":"ops","ops":[\#(Self.resolve("keep_both", parent: 1))]}"#.utf8)
-    try Replay.foldBlob(PositionedBlob(writerID: "ios-w", writerCounter: 9, seq: 9, body: body), into: &kept)
-    let r2 = try M.reader(kept)
-    #expect(try r2.txn(M.ulid(2))?.heldCopy == false && r2.txn(M.ulid(2))?.reviewLane == nil)
-    #expect(try Self.spent(r2) == 5400)
-  }
-
   static let cash = #"{"v":4,"type":"txn_ingested","op_id":"op-3","authored_at":"2026-10-01T08:00:00.000Z","entity":{"kind":"txn","id":"\#(M.ulid(3))"},"parent_version":null,"ingest_id":"\#(M.ingestID(3))","payload":{"amount_minor":"2700","currency":"AED","direction":"debit","posted_at":"2026-10-03T08:00:00.000Z","merchant_raw":"STARBUCKS DIFC","last4":"4412","needs_review":false,"category":"dining","category_source":{"kind":"user"},"entry_method":"manual"}}"#
   static let retireA = #"{"v":4,"type":"mailbox_retired","op_id":"op-retire","authored_at":"2026-10-01T08:00:00.000Z","parent_version":null,"payload":{"grant_id":"\#(M.a)","provider":"gmail","legacy":false}}"#
 

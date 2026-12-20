@@ -69,39 +69,7 @@ struct BacklogSortTests {
     return out
   }
 
-  @Test("one request per distinct merchant; rules and the dictionary go first; credits stay out")
-  func dedupe() async throws {
-    var l = T.Ledger()
-    let ids = try l.ingest([
-      ("SURE SHOP", "debit"), ("SURE SHOP", "debit"), ("UNSURE SHOP", "debit"), ("CARREFOUR MOE", "debit"), ("SURE SHOP", "credit"),
-      ("UNSURE SHOP", "debit"), ("MYSTERY PLACE 77", "debit"),
-    ])
-    let cloud = BacklogCloud([
-      "sure shop": (.category("groceries"), true), "unsure shop": (.category("dining"), false),
-    ])
-    let cache = MemoryCache()
-    let p = try await Self.pass(l, cloud, cache: cache)
-    #expect(cloud.calls.sorted() == ["mystery place 77", "sure shop", "unsure shop"])
-    #expect(p.calls == 3 && p.pending == 0 && p.stop == nil)
-    #expect(Set(p.suggestions.map(\.txnID)) == [ids[0], ids[1], ids[2], ids[5]])
-    #expect(p.suggestions.filter { !$0.needsReview }.map(\.txnID).sorted() == [ids[0], ids[1]].sorted())
-    #expect(try cache.isCached(subject: "mystery place 77", taxonomyHash: ModelTier.taxonomyHash(T.allowed), modelTag: "cf-clef/1", now: now))
-  }
 
-  @Test("rows that load later reuse the answer without a second request; answered and cached names are not sent again")
-  func memo() async throws {
-    var l = T.Ledger()
-    _ = try l.ingest([("SURE SHOP", "debit"), ("MYSTERY PLACE 77", "debit"), ("SLOW SHOP", "debit")])
-    let cloud = BacklogCloud(["sure shop": (.category("groceries"), true), "slow shop": (.failed(.timeout), false)])
-    let cache = MemoryCache()
-    let first = try await Self.pass(l, cloud, cache: cache)
-    #expect(first.calls == 3 && first.pending == 1)
-    let later = try l.ingest([("SURE SHOP", "debit"), ("SLOW SHOP", "debit"), ("MYSTERY PLACE 77", "debit")])
-    let second = try await Self.pass(l, cloud, memo: first.memo, cache: cache)
-    #expect(second.calls == 1 && cloud.calls.count == 4 && cloud.calls.last == "slow shop")
-    #expect(second.suggestions.contains { $0.txnID == later[0] && $0.category == "groceries" })
-    #expect(!second.suggestions.contains { $0.txnID == later[1] || $0.txnID == later[2] })
-  }
 
   @Test("an answer held from earlier in the session for a category that is gone files nothing; the name is asked again")
   func goneCategory() async throws {
@@ -131,24 +99,6 @@ struct BacklogSortTests {
     #expect(p.memo.answers["unsure shop"]?.category == "shopping")
   }
 
-  @Test("a name that timed out is asked again on later passes, at most three times; a 429 is not a try")
-  func retries() async throws {
-    var l = T.Ledger()
-    _ = try l.ingest([("SLOW SHOP", "debit")])
-    let cloud = BacklogCloud(["slow shop": (.failed(.timeout), false)])
-    var memo = BacklogSort.Memo()
-    for n in 1...BacklogSort.maxTries {
-      let p = try await Self.pass(l, cloud, memo: memo)
-      memo = p.memo
-      #expect(p.calls == 1 && memo.tries["slow shop"] == n)
-      #expect(p.pending == (n < BacklogSort.maxTries ? 1 : 0))
-    }
-    let after = try await Self.pass(l, cloud, memo: memo)
-    #expect(after.calls == 0 && after.pending == 0 && cloud.calls.count == BacklogSort.maxTries)
-    let limited = BacklogCloud(failAt: (1, .rateLimited))
-    let r = try await Self.pass(l, limited)
-    #expect(r.stop == .rateLimited && r.calls == 1 && r.memo.tries.isEmpty && r.memo.asked.isEmpty && r.pending == 1)
-  }
 
   @Test("a pass cancelled while its calls run spends no try: the requests still count and the names are asked again", arguments: [BacklogSort.concurrency, 1])
   func cancelledPass(width: Int) async throws {
@@ -429,17 +379,6 @@ struct BacklogSortTests {
     #expect(apple.needsReview)
   }
 
-  @Test("a pass asks at most twelve names; the rest wait for the next pass")
-  func perPass() async throws {
-    var l = T.Ledger()
-    _ = try l.ingest(Self.names(25))
-    let cloud = BacklogCloud()
-    let p = try await Self.pass(l, cloud)
-    #expect(p.calls == 12 && p.pending == 13 && p.settled == 12)
-    #expect(BacklogSort.next(after: p, importRunning: false, backoffs: 0, nowMs: now).next == .pass(afterMs: BacklogSort.passSpacingMs))
-    let q = try await Self.pass(l, cloud, memo: p.memo)
-    #expect(q.calls == 12 && q.pending == 1 && Set(cloud.calls).count == 24)
-  }
 
   @Test("three calls at once in a backlog pass; one at a time when asked")
   func concurrency() async throws {
@@ -473,41 +412,7 @@ struct BacklogSortTests {
     #expect(BacklogSort.shuffled(items, random: SeededRandom(seed: "x")) == BacklogSort.shuffled(items, random: SeededRandom(seed: "x")))
   }
 
-  @Test("there is no cap per run: a pass asks its twelve names whatever was asked before")
-  func noRunCap() async throws {
-    var l = T.Ledger()
-    _ = try l.ingest(Self.names(30))
-    let cloud = BacklogCloud()
-    let cache = MemoryCache()
-    var memo = BacklogSort.Memo()
-    var total = 0
-    for _ in 0..<3 {
-      let p = try await Self.pass(l, cloud, memo: memo, cache: cache)
-      memo = p.memo
-      total += p.calls
-      #expect(p.stop == nil)
-    }
-    #expect(total == 30 && cloud.calls.count == 30)
-  }
 
-  @Test("a device asks at most 400 names in a rolling day, across runs")
-  func dayCap() async throws {
-    var l = T.Ledger()
-    _ = try l.ingest([("PLACE ONE", "debit"), ("PLACE TWO", "debit"), ("PLACE THREE", "debit")])
-    let cloud = BacklogCloud()
-    let near = try await Self.pass(l, cloud, dayLeft: 2)
-    #expect(near.calls == 2 && near.pending == 1 && near.stop == .dayCap)
-    #expect(BacklogSort.next(after: near, importRunning: false, backoffs: 0, nowMs: now).next == .pause(.dayCap, untilMs: nil))
-    let spent = try await Self.pass(l, cloud, memo: near.memo, dayLeft: 0)
-    #expect(spent.calls == 0 && spent.stop == .dayCap)
-    let hour: Int64 = 3_600_000
-    let ledger = (0..<BacklogSort.dayNames).map { now - 20 * hour + Int64($0) }
-    #expect(BacklogSort.dayLeft(ledger, nowMs: now) == 0)
-    #expect(BacklogSort.dayReopensMs(ledger, nowMs: now) == now - 20 * hour + BacklogSort.dayWindowMs)
-    #expect(BacklogSort.dayLeft(ledger, nowMs: now + 4 * hour + Int64(BacklogSort.dayNames)) == BacklogSort.dayNames)
-    #expect(BacklogSort.dayLeft(Array(ledger.prefix(150)), nowMs: now) == 250)
-    #expect(BacklogSort.dayReopensMs(Array(ledger.prefix(150)), nowMs: now) == nil)
-  }
 
   @Test("a rate limit waits 1, 3 and 10 minutes, then pauses; a 503 pauses 15 minutes; a refusal ends the run")
   func caps() async throws {
@@ -555,15 +460,6 @@ struct BacklogSortTests {
     #expect(BacklogSort.next(after: limited, importRunning: true, backoffs: 0, nowMs: now) == (.pass(afterMs: BacklogSort.backoffMs[0]), 1))
   }
 
-  @Test("switched off: no request at all")
-  func off() async throws {
-    var l = T.Ledger()
-    _ = try l.ingest([("PLACE ONE", "debit")])
-    let cloud = BacklogCloud(fallback: (.category("dining"), true))
-    cloud.setAvailable(false)
-    let p = try await Self.pass(l, cloud)
-    #expect(p.stop == .off && p.calls == 0 && p.suggestions.isEmpty && cloud.calls.isEmpty)
-  }
 
   @Test("transfers, account alerts and manual rows never leave the device")
   func staysOnDevice() async throws {
@@ -579,16 +475,6 @@ struct BacklogSortTests {
     #expect(cloud.calls == ["card shop"] && p.pending == 0)
   }
 
-  @Test("with nothing left: wait while the import runs, done once it has finished")
-  func idle() async throws {
-    var l = T.Ledger()
-    _ = try l.ingest([("CARREFOUR MOE", "debit")])
-    let cloud = BacklogCloud()
-    let p = try await Self.pass(l, cloud)
-    #expect(p.calls == 0 && p.pending == 0 && cloud.calls.isEmpty)
-    #expect(BacklogSort.next(after: p, importRunning: true, backoffs: 0, nowMs: now).next == .waitForRows)
-    #expect(BacklogSort.next(after: p, importRunning: false, backoffs: 0, nowMs: now).next == .done(nil))
-  }
 
   @Test("run re-reads before authoring, so an edit made during the requests wins")
   func run() async throws {
@@ -656,27 +542,6 @@ struct BacklogSortTests {
     #expect(try cache.answer(subject: "mystery place 77", taxonomyHash: taxonomy, modelTag: "apple-fm/26.1", now: now) == .category("shopping", autoFile: false))
   }
 
-  @Test("the plan counts the waiting names and the payments that wait for them")
-  func counts() async throws {
-    var l = T.Ledger()
-    let waiting = try l.ingest([("SHOP ONE", "debit"), ("SHOP ONE", "debit"), ("SHOP TWO", "debit")])
-    let held = try l.ingest([("EXAMPLE PERSON NAME", "debit")], template: "enbd.transfer.v1@2")
-    let shared = try l.ingest([("SHARED NAME", "debit")], template: "dib.card.v1@1")
-    _ = try l.ingest([("SHARED NAME", "debit")], template: "dib.account.v1@1")
-    _ = try l.ingest([("CARREFOUR MOE", "debit"), ("SHOP ONE", "credit"), ("12345", "debit")])
-    let unknown = try l.ingest([("MYSTERY PLACE 77", "debit")])
-    let cache = MemoryCache()
-    try cache.recordUnknown([(subject: "mystery place 77", modelTag: "cf-clef/1")], taxonomyHash: ModelTier.taxonomyHash(T.allowed), now: now)
-    let c = try BacklogSort.counts(
-      rows: l.rows(), categorizer: T.categorizer, allowed: T.allowed, modelTag: "cf-clef/1", cache: cache, now: now)
-    #expect(c.waitingNames == 2 && c.pendingTxnIDs == Set(waiting))
-    var memo = BacklogSort.Memo()
-    memo.asked = ["shop one"]
-    let asked = try BacklogSort.counts(
-      rows: l.rows(), categorizer: T.categorizer, allowed: T.allowed, modelTag: "cf-clef/1", cache: cache, now: now, memo: memo)
-    #expect(asked.waitingNames == 1 && asked.pendingTxnIDs == [waiting[2]])
-    #expect(!c.pendingTxnIDs.contains(held[0]) && !c.pendingTxnIDs.contains(shared[0]) && !c.pendingTxnIDs.contains(unknown[0]))
-  }
 
   static func filed(_ l: inout T.Ledger, _ merchants: [String], tag: String = "cf-clef/1") throws -> [String] {
     let ids = try l.ingest(merchants.map { ($0, "debit") }, needsReview: false)

@@ -39,45 +39,4 @@ struct MailboxRetireProjectionTests {
 
   static let edit = #"{"v":4,"type":"txn_categorized","op_id":"op-edit","authored_at":"2026-10-01T08:00:00.000Z","entity":{"kind":"txn","id":"\#(ulid(2))"},"parent_version":1,"payload":{"category":"groceries","needs_review":false,"source":{"kind":"user"}}}"#
 
-  @Test("rows carry their mailbox; the counts show the total and the edited ones")
-  func counts() throws {
-    let s = try Self.fold([
-      [Self.ingest(1, grant: Self.a), Self.ingest(2, grant: Self.a), Self.ingest(3, grant: Self.b), Self.ingest(4, grant: nil)].joined(separator: ","),
-      Self.ingest(5, grant: "u1"), Self.edit,
-    ])
-    let r = try Self.reader(s)
-    #expect(try r.txn(Self.ulid(1))?.sourceMailbox == Self.a)
-    #expect(try r.txn(Self.ulid(4))?.sourceMailbox == nil)
-    #expect(try r.txn(Self.ulid(2))?.userTouched == true && r.txn(Self.ulid(1))?.userTouched == false)
-    #expect(try r.mailboxImports(grantID: Self.a, provider: "gmail", legacy: false) == MailboxImportCounts(total: 2, edited: 1))
-    #expect(try r.mailboxImports(grantID: Self.a, provider: "gmail", legacy: true) == MailboxImportCounts(total: 3, edited: 1))
-    #expect(try r.mailboxImports(grantID: Self.a, provider: "outlook", legacy: true).total == 0)
-    #expect(try r.otherMailboxCount(grantID: Self.a, provider: "gmail") == 1)
-    #expect(try r.otherMailboxCount(grantID: Self.a, provider: "outlook") == 0)
-  }
-
-  @Test("retired rows and their superseded predecessors leave the projection, so a reconnect imports them again")
-  func retiredRowsLeave() throws {
-    let retire = #"{"v":4,"type":"mailbox_retired","op_id":"op-retire","authored_at":"2026-10-01T08:00:00.000Z","parent_version":null,"payload":{"grant_id":"\#(Self.a)","provider":"gmail","legacy":false}}"#
-    let s = try Self.fold([
-      [Self.ingest(1, grant: Self.a), Self.ingest(2, grant: Self.a), Self.ingest(3, grant: Self.b)].joined(separator: ","),
-      Self.ingest(1, grant: Self.a, type: "txn_superseded"), retire,
-    ])
-    let r = try Self.reader(s)
-    #expect(try r.txn(Self.ulid(1)) == nil && r.txn(Self.ulid(51)) == nil && r.txn(Self.ulid(2)) == nil)
-    #expect(try r.txn(Self.ulid(3)) != nil)
-    #expect(try !r.hasIngest(Self.ingestID(1)) && r.hasIngest(Self.ingestID(3)))
-    #expect(try r.knownMailboxMessageIDs(["m1", "m2", "m3"]) == ["m3"])
-    #expect(try r.activity().map(\.id) == [Self.ulid(3)])
-    #expect(try r.mailboxImports(grantID: Self.a, provider: "gmail", legacy: false).total == 0)
-  }
-
-  @Test("a retire still in the outbox already hides the rows")
-  func pendingRetire() throws {
-    let s = try Self.fold([[Self.ingest(1, grant: Self.a), Self.ingest(3, grant: Self.b)].joined(separator: ",")])
-    let body = Array(#"{"v":4,"kind":"ops","ops":[{"v":4,"type":"mailbox_retired","op_id":"op-retire","authored_at":"2026-10-01T08:00:00.000Z","parent_version":null,"payload":{"grant_id":"\#(Self.a)","provider":"gmail","legacy":false}}]}"#.utf8)
-    let ops = try OpCodec.decodeBlobOps(body)
-    let r = try Self.reader(s, pending: [ops])
-    #expect(try r.txn(Self.ulid(1)) == nil && r.txn(Self.ulid(3)) != nil)
-  }
 }

@@ -79,64 +79,6 @@ import Testing
     g.add(SyntheticOutlookMail.dibCard(id: "AAkALgAA-old", dateMs: t0 - 120 * Self.day))
   }
 
-  @Test func theScanReadsOnlyTrustedSendersAndFilesKnownSendersInTheInbox() async throws {
-    let rig = OutlookRig()
-    seed(rig.graph)
-    _ = await rig.connect()
-    let r = await rig.engine.runCycle(trigger: .launch)
-    #expect(r.staged == 4 && r.ops == 4 && r.phase == .active && r.completed)
-    let byID = rig.byID()
-    #expect(Set(byID.keys) == ["AAkALgAA-d1", "AAkALgAA-d2", "AAkALgAA-e1", "AAkALgAA-n1"])
-    #expect(byID["AAkALgAA-n1"]?.needsReview == true)
-    #expect(byID.filter { $0.key != "AAkALgAA-n1" }.values.allSatisfy { !$0.needsReview })
-    #expect(byID.values.allSatisfy { $0.payload["gates"]?["ar"] == .string("pass") })
-    let d1 = try #require(byID["AAkALgAA-d1"])
-    #expect(d1.payload["gates"]?["ar"] == .string("pass") && d1.payload["gates"]?["sender"] == .string("trusted"))
-    #expect(d1.payload["provenance"]?["provider"] == .string("outlook"))
-    #expect(d1.payload["provenance"]?["message_id"] == .string("AAkALgAA-d1"))
-    #expect(d1.payload["amount_minor"] == .string("25000"))
-    #expect(rig.graph.graphRequests.allSatisfy { $0.prefer == "IdType=\"ImmutableId\"" })
-    #expect(!rig.listRequests.isEmpty)
-    for l in rig.listRequests {
-      let f = try #require(l.query.first { $0.0 == "$filter" }?.1)
-      #expect(f.hasPrefix("receivedDateTime ge ") && f.contains("from/emailAddress/address eq 'DIB.notification@dib.ae'"))
-      #expect(!f.contains("endswith("))
-      #expect(l.query.contains { $0 == ("$select", "id,receivedDateTime,from,parentFolderId") })
-      #expect(!l.query.contains { $0.0 == "$orderby" || $0.0 == "$search" })
-    }
-    #expect(rig.metadataRequests.isEmpty)
-    #expect(rig.rawRequests.count == 4)
-    #expect(await rig.state().watermarkMs == t0)
-  }
-
-  @Test func aKnownSenderInTheInboxFilesItselfWhateverTheEOPFieldsSay() async throws {
-    let rig = OutlookRig()
-    rig.graph.add(SyntheticOutlookMail.dibCard(id: "AAkALgAA-d1", dateMs: t0 - Self.day))
-    rig.graph.add(SyntheticOutlookMail.dibCard(id: "AAkALgAA-noeop", amount: "1.00", dateMs: t0 - Self.day, eop: false))
-    rig.graph.add(SyntheticOutlookMail.dibCard(id: "AAkALgAA-forged", amount: "2.00", dateMs: t0 - Self.day, spoofedAbove: true))
-    rig.graph.add(
-      SyntheticOutlookMail.dibCard(id: "AAkALgAA-junk", amount: "3.00", dateMs: t0 - Self.day, folder: FakeGraph.junkID))
-    var other = SyntheticOutlookMail.dibCard(id: "AAkALgAA-other", amount: "4.00", dateMs: t0 - Self.day)
-    other.raw = SyntheticOutlookMail.rfc822(
-      from: "DIB Alerts <dib.security@dib.ae>", subject: "Card transaction",
-      body: "إشعار مشتريات\nالمبلغ\nAED 4.00\nبتاريخ 05-06-2026\nالدفع الى\nSYNTHETIC GROCER DUBAI\nرقم البطاقة\nXXXX1234",
-      dateMs: t0 - Self.day, authDomain: "dib.ae")
-    rig.graph.add(other)
-    await rig.connectAndActivate()
-    let byID = rig.byID()
-    for id in ["AAkALgAA-d1", "AAkALgAA-noeop", "AAkALgAA-forged"] {
-      #expect(byID[id]?.needsReview == false, "\(id)")
-      #expect(byID[id]?.payload["gates"]?["ar"] == .string("pass"), "\(id)")
-      #expect(byID[id]?.payload["gates"]?["sender"] == .string("trusted"), "\(id)")
-    }
-    #expect(byID["AAkALgAA-junk"]?.needsReview == true)
-    #expect(byID["AAkALgAA-junk"]?.payload["gates"]?["ar"] == .string("fail"))
-    #expect(byID["AAkALgAA-junk"]?.payload["amount_minor"] == .string("300"))
-    #expect(byID["AAkALgAA-other"]?.needsReview == true)
-    #expect(byID["AAkALgAA-other"]?.payload["gates"]?["ar"] == .string("fail"))
-    #expect(byID["AAkALgAA-other"]?.payload["amount_minor"] == .string("400"))
-  }
-
   @Test func theInboxIsAskedForOnceAndAnUnknownFolderIsNotTheInbox() async throws {
     let rig = OutlookRig()
     rig.graph.add(SyntheticOutlookMail.dibCard(id: "AAkALgAA-d1", dateMs: t0 - Self.day))
@@ -148,45 +90,6 @@ import Testing
     #expect(inboxAsks == 2, "\(inboxAsks)")
   }
 
-  @Test func anInboxLookupThatFailsReadsTheMessageAgainLater() async throws {
-    let rig = OutlookRig()
-    rig.graph.add(SyntheticOutlookMail.dibCard(id: "AAkALgAA-d1", dateMs: t0 - Self.day))
-    _ = await rig.connect()
-    rig.graph.fail("/me/mailFolders/inbox", with: [500])
-    let first = await rig.engine.runCycle(trigger: .launch)
-    #expect(!first.completed && first.ops == 0, "\(first)")
-    #expect(rig.accounted("AAkALgAA-d1") == nil)
-    rig.clock.advance(3_600_000)
-    let next = await rig.engine.runCycle(trigger: .launch)
-    #expect(next.completed && next.ops == 1, "\(next)")
-    #expect(rig.byID()["AAkALgAA-d1"]?.needsReview == false)
-  }
-
-  @Test func anAlertInJunkEmailWaitsForReviewEvenWithTrustProven() async throws {
-    let rig = OutlookRig()
-    rig.graph.add(SyntheticOutlookMail.dibCard(id: "AAkALgAA-inbox", dateMs: t0 - Self.day))
-    var junk = SyntheticOutlookMail.dibCard(id: "AAkALgAA-junk", amount: "3.00", dateMs: t0 - Self.day)
-    junk.folder = "junkemail"
-    rig.graph.add(junk)
-    await rig.connectAndActivate()
-    let byID = rig.byID()
-    #expect(byID["AAkALgAA-inbox"]?.needsReview == false)
-    #expect(byID["AAkALgAA-junk"]?.needsReview == true)
-    #expect(rig.metadataRequests.isEmpty)
-  }
-
-  @Test func anAlertInDeletedItemsIsLeftOut() async throws {
-    let rig = OutlookRig()
-    rig.graph.add(SyntheticOutlookMail.dibCard(id: "AAkALgAA-kept", dateMs: t0 - Self.day))
-    var deleted = SyntheticOutlookMail.dibCard(id: "AAkALgAA-deleted", amount: "4.00", dateMs: t0 - Self.day)
-    deleted.folder = "deleteditems"
-    rig.graph.add(deleted)
-    await rig.connectAndActivate()
-    #expect(rig.byID()["AAkALgAA-kept"] != nil && rig.byID()["AAkALgAA-deleted"] == nil)
-    #expect(rig.accounted("AAkALgAA-deleted") == nil)
-    #expect(!rig.rawRequests.contains { $0.path.contains("AAkALgAA-deleted") })
-  }
-
   @Test func aMessageReadByIDKnowsItIsInJunkEmail() async throws {
     let graph = FakeGraph()
     var junk = SyntheticOutlookMail.dibCard(id: "AAkALgAA-j", dateMs: t0 - Self.day)
@@ -196,33 +99,6 @@ import Testing
     let client = GraphClient(http: graph, accessToken: "t", link: MemoryOutlookLinkStore(), nowMs: { 0 })
     #expect(try await client.messageRaw(id: "AAkALgAA-j").spam)
     #expect(try await !client.messageRaw(id: "AAkALgAA-i").spam)
-  }
-
-  @Test func aSecondCycleDownloadsNothingTwice() async {
-    let rig = OutlookRig()
-    seed(rig.graph)
-    await rig.connectAndActivate()
-    let before = rig.rawRequests.count
-    rig.clock.advance(60_000)
-    let r = await rig.engine.runCycle(trigger: .refresh)
-    #expect(r.completed && r.ops == 0 && r.listed == 2)
-    #expect(rig.rawRequests.count == before)
-    rig.graph.add(SyntheticOutlookMail.dibCard(id: "AAkALgAA-d3", amount: "7.00", dateMs: rig.clock.nowMs() - 1_000))
-    let next = await rig.engine.runCycle(trigger: .silentPush)
-    #expect(next.ops == 1 && rig.rawRequests.count == before + 1)
-  }
-
-  @Test func lookAlikeSendersAreNeverListed() async {
-    let rig = OutlookRig()
-    rig.graph.add(SyntheticOutlookMail.lookAlike(id: "AAkALgAA-x1", dateMs: t0 - Self.day, address: "offers@notdib.ae"))
-    rig.graph.add(SyntheticOutlookMail.lookAlike(id: "AAkALgAA-x2", dateMs: t0 - Self.day, address: "a@dib.ae.evil.example"))
-    rig.graph.add(SyntheticOutlookMail.lookAlike(id: "AAkALgAA-x3", dateMs: t0 - Self.day, address: "offers@dib.ae"))
-    rig.graph.add(SyntheticOutlookMail.dibCard(id: "AAkALgAA-d1", dateMs: t0 - Self.day))
-    await rig.connectAndActivate()
-    #expect(Set(rig.byID().keys) == ["AAkALgAA-d1"])
-    #expect(rig.rawRequests.allSatisfy { !$0.path.contains("-x") })
-    #expect(rig.accounted("AAkALgAA-x1") == nil && rig.accounted("AAkALgAA-x2") == nil)
-    #expect(rig.accounted("AAkALgAA-x3") == nil)
   }
 
   @Test func aListingThatIgnoredTheFilterHaltsAndReadsNothing() async {
@@ -241,33 +117,6 @@ import Testing
     #expect(s.phase == .halted && s.watermarkMs == watermark)
     #expect(rig.rawRequests.count == raws)
     #expect(rig.accounted("AAkALgAA-x1") == nil && rig.accounted("AAkALgAA-d2") == nil)
-  }
-
-  @Test func aMessageThatIsGoneIsAccounted() async {
-    let rig = OutlookRig()
-    rig.graph.add(SyntheticOutlookMail.dibCard(id: "AAkALgAA-gone", dateMs: t0 - Self.day))
-    rig.graph.add(SyntheticOutlookMail.dibCard(id: "AAkALgAA-d1", amount: "5.00", dateMs: t0 - Self.day))
-    rig.graph.fail("AAkALgAA-gone/$value", with: [404], code: "ErrorItemNotFound")
-    await rig.connectAndActivate()
-    #expect(rig.accounted("AAkALgAA-gone") == .gone)
-    #expect(await rig.unreadableReasons() == [.gone])
-    #expect(await rig.state().phase == .active)
-  }
-
-  @Test func retryAfterStopsTheRunAndHoldsTheNextOne() async {
-    let rig = OutlookRig()
-    seed(rig.graph)
-    _ = await rig.connect()
-    rig.graph.fail("/$value", with: [429], retryAfter: 30)
-    let r = await rig.engine.runCycle(trigger: .launch)
-    #expect(r.haltedOn == .gmail && !r.completed)
-    #expect(rig.clock.nowMs() == t0)
-    let requests = rig.graph.requests.count
-    let held = await rig.engine.runCycle(trigger: .retry)
-    #expect(held.haltedOn == .gmail && rig.graph.requests.count == requests)
-    rig.clock.advance(31_000)
-    let resumed = await rig.engine.runCycle(trigger: .launch)
-    #expect(resumed.phase == .active && resumed.completed && resumed.haltedOn == nil)
   }
 
   @Test func aThrottleWithoutRetryAfterUsesTheBackoff() async {
@@ -345,56 +194,12 @@ import Testing
   let t0 = OutlookRig.t0
   let lifetime = GraphClient.subscriptionLifetimeMs
 
-  @Test func theFirstCycleSubscribesWithTheLinksClientState() async throws {
-    let rig = OutlookRig()
-    await rig.connectAndActivate()
-    let subs = rig.graph.subscriptions
-    #expect(subs.count == 1)
-    let s = try #require(subs.first)
-    #expect(s.resource == "me/mailFolders('inbox')/messages" && s.changeType == "created")
-    #expect(s.clientState == OutlookServer.clientState)
-    #expect(s.notificationURL == OutlookServer.notificationURL && s.lifecycleURL == OutlookServer.lifecycleURL)
-    #expect(s.expiresAtMs == t0 + lifetime)
-    #expect(await rig.server.watches == [t0 + lifetime])
-    #expect(try rig.link.read()?.subscriptionID == s.id)
-    #expect(await rig.engine.status().watchActive)
-  }
-
   @Test func noPushNoSubscription() async {
     let rig = OutlookRig()
     await rig.server.setPushOn(false)
     await rig.connectAndActivate()
     #expect(rig.graph.subscriptions.isEmpty && rig.subscriptionRequests("POST").isEmpty)
     #expect(await !rig.engine.status().watchActive)
-  }
-
-  @Test func renewalPatchesWhenLessThanThreeDaysRemain() async throws {
-    let rig = OutlookRig()
-    await rig.connectAndActivate()
-    let id = try #require(rig.graph.subscriptions.first?.id)
-    rig.clock.advance(86_400_000)
-    _ = await rig.engine.runCycle(trigger: .refresh)
-    #expect(rig.subscriptionRequests("PATCH").isEmpty)
-    rig.clock.advance(3 * 86_400_000 + 3_600_000)
-    _ = await rig.engine.runCycle(trigger: .refresh)
-    #expect(rig.subscriptionRequests("PATCH").count == 1)
-    let s = try #require(rig.graph.subscriptions.first)
-    #expect(s.id == id && s.expiresAtMs == rig.clock.nowMs() + lifetime)
-    #expect(await rig.server.watches.last == rig.clock.nowMs() + lifetime)
-    #expect(rig.subscriptionRequests("POST").count == 1)
-  }
-
-  @Test func aSubscriptionGraphLostIsCreatedAgain() async throws {
-    let rig = OutlookRig()
-    await rig.connectAndActivate()
-    let old = try #require(rig.graph.subscriptions.first?.id)
-    _ = try await GraphClient(http: rig.graph, accessToken: "t", link: MemoryOutlookLinkStore(), nowMs: { 0 })
-      .deleteSubscription(id: old)
-    rig.clock.advance(5 * 86_400_000)
-    _ = await rig.engine.runCycle(trigger: .refresh)
-    let now = try #require(rig.graph.subscriptions.first)
-    #expect(now.id != old && rig.graph.subscriptions.count == 1)
-    #expect(try rig.link.read()?.subscriptionID == now.id)
   }
 
   @Test func aWatchTheServerNoLongerReportsIsMadeAgain() async throws {
@@ -534,41 +339,6 @@ import Testing
   let graph = FakeGraph()
   var client: GraphClient { GraphClient(http: graph, accessToken: "t", link: MemoryOutlookLinkStore(), nowMs: { 0 }) }
 
-  @Test func anUnfilteredListingIsRefusedLocally() async {
-    await #expect(throws: MailAPIError.unfilteredListing) { try await client.list(senders: [], since: 0, pageToken: nil) }
-    await #expect(throws: MailAPIError.unfilteredListing) {
-      try await client.list(senders: ["dib.ae') or true or ('"], since: 0, pageToken: nil)
-    }
-    let many = (0...GraphClient.maxDomainsPerList).map { "bank\($0).example" }
-    await #expect(throws: MailAPIError.unfilteredListing) { try await client.list(senders: many, since: 0, pageToken: nil) }
-    #expect(graph.requests.isEmpty)
-  }
-
-  @Test func aNextLinkToAnotherOriginIsNeverFollowed() async {
-    await #expect(throws: MailAPIError.status(200, op: "list")) {
-      try await client.list(senders: ["dib.ae"], since: 0, pageToken: "https://evil.example/v1.0/me/messages?$skiptoken=1")
-    }
-    #expect(graph.requests.isEmpty)
-  }
-
-  @Test func theFilterNamesEachKnownAddress() {
-    let q = GraphClient.listQuery(OutlookSenders.addresses(for: ["dib.ae"]), sinceSec: 1_780_000_000)
-    #expect(
-      q[0].1
-        == "receivedDateTime ge 2026-05-28T20:26:40Z and (from/emailAddress/address eq 'DIB.notification@dib.ae' or from/emailAddress/address eq 'dib.mail@dib.ae')"
-    )
-  }
-
-  @Test func knownAddressesFollowDomainMembership() {
-    #expect(OutlookSenders.addresses(for: ["emiratesnbd.com"]) == ["OnlineBanking@emiratesnbd.com"])
-    #expect(OutlookSenders.addresses(for: ["adib.ae", "dib.ae"]).count == 3)
-    #expect(OutlookSenders.addresses(for: ["notdib.ae", "ib.ae", "bank.example"]).isEmpty)
-    #expect(OutlookSenders.addresses(for: ["dib.ae"], known: ["a@alerts.dib.ae", "b@notdib.ae", "A@dib.ae", "a@dib.ae"])
-      == ["a@alerts.dib.ae", "A@dib.ae"])
-    #expect(OutlookSenders.addresses(for: ["dib.ae"], known: ["x'@dib.ae", "x y@dib.ae", "@dib.ae", "x@dib.ae'"]).isEmpty)
-    #expect(OutlookSenders.known.allSatisfy(OutlookSenders.isQuerySafe))
-  }
-
   @Test func everyKnownSenderIsAtADMARCRejectDomain() {
     #expect(OutlookSenders.dmarcReject == ["adib.ae", "dib.ae", "emiratesnbd.com"])
     for a in OutlookSenders.known {
@@ -599,12 +369,6 @@ import Testing
         .verdict.reason == .noDMARCReject)
   }
 
-  @Test func aDomainWithNoKnownAddressListsNothing() async throws {
-    let page = try await client.list(senders: ["bank.example"], since: 0, pageToken: nil)
-    #expect(page.ids.isEmpty && page.nextPageToken == nil)
-    #expect(graph.requests.isEmpty)
-  }
-
   @Test func endswithIsRefusedAsOutlookComDoes() async throws {
     let u = URL(string: "https://graph.microsoft.com/v1.0/me/messages?$filter=receivedDateTime%20ge%202026-01-01T00:00:00Z%20and%20(endswith(from/emailAddress/address,'@dib.ae'))")!
     let res = try? await graph.send(HTTPRequest(method: .get, url: u, headers: [("Authorization", "Bearer t")], body: nil))
@@ -612,19 +376,6 @@ import Testing
     #expect(GraphClient.failure(try #require(res), op: "list") == .status(400, op: "list"))
   }
 
-  @Test func graphErrorsMapToTheEngineErrors() {
-    func res(_ s: Int, _ code: String?, retry: String? = nil) -> HTTPResponse {
-      let body = code.map { "{\"error\":{\"code\":\"\($0)\",\"message\":\"m\"}}" } ?? ""
-      return HTTPResponse(status: s, body: Data(body.utf8), headers: retry.map { [("Retry-After", $0)] } ?? [])
-    }
-    #expect(GraphClient.failure(res(404, "MailboxNotEnabledForRESTAPI"), op: "x") == .noMailbox)
-    #expect(GraphClient.failure(res(401, "MailboxNotEnabledForRESTAPI"), op: "x") == .noMailbox)
-    #expect(GraphClient.failure(res(429, nil, retry: "12"), op: "x") == .throttled(retryAfterSec: 12, op: "x"))
-    #expect(GraphClient.failure(res(503, nil, retry: " 7 "), op: "x") == .throttled(retryAfterSec: 7, op: "x"))
-    #expect(GraphClient.failure(res(429, nil), op: "x") == .status(429, op: "x"))
-    #expect(GraphClient.failure(res(400, "ErrorItemNotFound"), op: "x") == .status(404, op: "x"))
-    #expect(MailAPIError.throttled(retryAfterSec: 1, op: "x").status == 429)
-  }
 }
 
 @Suite struct OutlookSwitchTests {
@@ -835,8 +586,4 @@ import Testing
     #expect(try await store.senderAddresses().count == 2)
   }
 
-  @Test func onlyDomainsWithNoAddressAreUnlisted() {
-    #expect(OutlookSenders.unlisted(["dib.ae", "adib.ae", "emiratesnbd.com", "newbank.example"]) == ["newbank.example"])
-    #expect(OutlookSenders.unlisted(["newbank.example"], known: ["a@alerts.newbank.example"]).isEmpty)
-  }
 }

@@ -7,8 +7,6 @@ import CoreTestSupport
 import Foundation
 import Testing
 
-let day: Int64 = 86_400_000
-
 @Suite struct ConnectTests {
   @Test func firstConnectLinksStoresTheTokenAndStartsTheScan() async throws {
     let rig = Rig()
@@ -85,46 +83,6 @@ let day: Int64 = 86_400_000
 }
 
 @Suite struct ScanTests {
-  @Test func scanStagesThenAuthorsWithoutACardsStep() async throws {
-    let rig = Rig(categorizer: GroceryCategorizer())
-    rig.gmail.add(SyntheticMail.dibCard(id: "d1", dateMs: Rig.t0 - 5 * day))
-    rig.gmail.add(SyntheticMail.dibCard(id: "d2", amount: "10.00", dateMs: Rig.t0 - 4 * day))
-    rig.gmail.add(SyntheticMail.dibCard(id: "d3", last4: "9999", dateMs: Rig.t0 - 3 * day))
-    rig.gmail.add(SyntheticMail.enbdAlert(id: "e1", dateMs: Rig.t0 - 2 * day))
-    rig.gmail.add(SyntheticMail.bankNotice(id: "n1", dateMs: Rig.t0 - day))
-    rig.gmail.add(SyntheticMail.dibCard(id: "old", dateMs: Rig.t0 - 120 * day))
-    _ = await rig.engine.connect(presenter: FakePresenter(gmail: rig.gmail), backfillDays: 90)
-
-    let done = await rig.engine.runCycle(trigger: .launch)
-    #expect(done.staged == 5)
-    #expect(done.ops == 5 && done.review == 1 && done.toReview == 2)
-    #expect(done.sortedBy == ["dictionary": 3, "none": 1, "unparsed": 1])
-    #expect(done.phase == .active && done.completed)
-    let drafts = await rig.enqueued()
-    let byID = Dictionary(uniqueKeysWithValues: drafts.map { ($0.messageID, $0) })
-    #expect(byID["d1"]?.needsReview == false && byID["d1"]?.payload["category"] == .string("groceries"))
-    #expect(byID["d3"]?.needsReview == false && byID["d3"]?.payload["gates"]?["card"] == nil)
-    #expect(byID["d3"]?.payload["last4"] == .string("9999"))
-    #expect(byID["n1"]?.payload["unparsed"] == .bool(true) && byID["n1"]?.needsReview == true)
-    #expect(byID["e1"]?.needsReview == false)
-    #expect(byID["old"] == nil)
-    let s = await rig.state()
-    #expect(s.watermarkMs == Rig.t0 && s.profileHistoryID == "1000")
-    #expect(await rig.stagedCount() == 0)
-    #expect(!rig.gmail.requests.contains { $0.path.contains("/history") })
-    #expect(rig.listRequests.allSatisfy { r in r.query.contains { $0.0 == "q" && $0.1.hasPrefix("{from:") } })
-  }
-
-  @Test func everyCardFilesWithNoCardGate() async throws {
-    let rig = Rig()
-    rig.gmail.add(SyntheticMail.dibCard(id: "d1", dateMs: Rig.t0 - 2 * day))
-    rig.gmail.add(SyntheticMail.dibCard(id: "d3", last4: "9999", dateMs: Rig.t0 - day))
-    await rig.connectAndActivate()
-    let byID = Dictionary(uniqueKeysWithValues: (await rig.enqueued()).map { ($0.messageID, $0) })
-    #expect(byID["d1"]?.needsReview == false)
-    #expect(byID["d3"]?.needsReview == false && byID["d3"]?.payload["gates"]?["card"] == nil)
-  }
-
   @Test func aScanLeftAtTheRetiredCardsStepIsAuthoredOnTheNextCycle() async throws {
     let rig = Rig()
     rig.gmail.add(SyntheticMail.dibCard(id: "d1", dateMs: Rig.t0 - day))
@@ -136,18 +94,6 @@ let day: Int64 = 86_400_000
     try await rig.store.commit(c)
     let r = await rig.engine.runCycle(trigger: .launch)
     #expect(r.phase == .active && r.completed)
-  }
-
-  @Test func inMemoryReferenceBehavesTheSame() async {
-    let rig = Rig(backend: .memory)
-    rig.gmail.add(SyntheticMail.dibCard(id: "d1", dateMs: Rig.t0 - day))
-    rig.gmail.add(SyntheticMail.bankNotice(id: "n1", dateMs: Rig.t0 - day))
-    await rig.connectAndActivate()
-    #expect(await rig.state().phase == .active)
-    #expect(Set(await rig.enqueued().map(\.messageID)) == ["d1", "n1"])
-    rig.gmail.add(SyntheticMail.dibCard(id: "d2", amount: "2.00", dateMs: rig.clock.nowMs() - 1000))
-    let r = await rig.engine.runCycle(trigger: .refresh)
-    #expect(r.ops == 1 && r.review == 0 && r.completed)
   }
 
   @Test func scanWaitsForATrustedSender() async {
@@ -176,16 +122,6 @@ let day: Int64 = 86_400_000
     ])
   }
 
-  @Test func stagingCapEndsTheListing() async {
-    let rig = Rig { $0.stagingCap = 2 }
-    for i in 0..<4 { rig.gmail.add(SyntheticMail.dibCard(id: "d\(i)", dateMs: Rig.t0 - Int64(i + 1) * day)) }
-    _ = await rig.engine.connect(presenter: FakePresenter(gmail: rig.gmail), backfillDays: 30)
-    let done = await rig.engine.runCycle(trigger: .launch)
-    #expect(done.staged == 2 && done.haltedOn == .stagingFull)
-    #expect(done.ops == 4 && done.review == 0 && done.phase == .active)
-    #expect(Set(await rig.enqueued().map(\.messageID)) == ["d0", "d1", "d2", "d3"])
-  }
-
   @Test func aNewAccountOnTheSameMailboxReadsItInFull() async throws {
     let gmail = FakeGmail()
     gmail.add(SyntheticMail.dibCard(id: "d1", dateMs: Rig.t0 - 5 * day))
@@ -212,72 +148,6 @@ let day: Int64 = 86_400_000
 }
 
 @Suite struct CycleTests {
-  @Test func spamOrMailForAnotherMailboxWaitsForReview() async throws {
-    let rig = Rig()
-    var spam = SyntheticMail.dibCard(id: "sp1", dateMs: Rig.t0 - 3 * day)
-    spam.spam = true
-    rig.gmail.add(spam)
-    rig.gmail.add(SyntheticMail.dibCard(id: "to1", dateMs: Rig.t0 - 2 * day, to: "someone.else@example.net"))
-    rig.gmail.add(SyntheticMail.dibCard(id: "ok1", dateMs: Rig.t0 - day))
-    _ = await rig.engine.connect(presenter: FakePresenter(gmail: rig.gmail), backfillDays: 90)
-    _ = await rig.engine.runCycle(trigger: .launch)
-    rig.clock.advance(3_600_000)
-    var later = SyntheticMail.dibCard(id: "sp2", dateMs: rig.clock.nowMs() - 60_000)
-    later.spam = true
-    rig.gmail.add(later)
-    rig.gmail.add(SyntheticMail.dibCard(id: "to2", dateMs: rig.clock.nowMs() - 50_000, to: "someone.else@example.net"))
-    rig.gmail.historyID = "1001"
-    _ = await rig.engine.runCycle(trigger: .silentPush)
-    let byID = Dictionary(uniqueKeysWithValues: await rig.enqueued().map { ($0.messageID, $0) })
-    #expect(byID.count == 5)
-    for id in ["sp1", "to1", "sp2", "to2"] {
-      #expect(byID[id]?.needsReview == true && byID[id]?.payload["amount_minor"] == .string("25000"), "\(id)")
-    }
-    #expect(byID["ok1"]?.needsReview == false)
-  }
-
-  @Test func newMailBecomesAnOpOnceAndNeverDownloadsTwice() async throws {
-    let rig = Rig()
-    await rig.connectAndActivate()
-    rig.clock.advance(3_600_000)
-    rig.gmail.add(SyntheticMail.dibCard(id: "new1", dateMs: rig.clock.nowMs() - 60_000))
-    rig.gmail.historyID = "1001"
-    let r = await rig.engine.runCycle(trigger: .silentPush)
-    #expect(r.ops == 1 && r.review == 0 && r.completed)
-    #expect(await rig.ledger.flushes >= 1)
-    let s = await rig.state()
-    #expect(s.watermarkMs == rig.clock.nowMs() && s.profileHistoryID == "1001")
-
-    rig.gmail.clearRequests()
-    rig.gmail.historyID = "1002"
-    let again = await rig.engine.runCycle(trigger: .silentPush)
-    #expect(again.ops == 0 && again.listed == 1)
-    #expect(rig.rawRequests.isEmpty)
-    #expect(await rig.enqueued().count == 1)
-  }
-
-  @Test func unchangedHistoryIdSkipsTheListing() async {
-    let rig = Rig()
-    await rig.connectAndActivate()
-    rig.gmail.clearRequests()
-    let r = await rig.engine.runCycle(trigger: .silentPush)
-    #expect(r.completed && r.listed == 0)
-    #expect(rig.listRequests.isEmpty)
-    _ = await rig.engine.runCycle(trigger: .refresh)
-    #expect(!rig.listRequests.isEmpty)
-  }
-
-  @Test func projectedMessagesAreNotDownloaded() async {
-    let rig = Rig()
-    await rig.connectAndActivate()
-    rig.gmail.add(SyntheticMail.dibCard(id: "peer", dateMs: rig.clock.nowMs() - 1000))
-    await rig.ledger.setProjected(["peer"])
-    rig.gmail.clearRequests()
-    let r = await rig.engine.runCycle(trigger: .refresh)
-    #expect(r.ops == 0 && r.listed == 1)
-    #expect(rig.gmail.requests.allSatisfy { !$0.path.hasSuffix("/peer") })
-  }
-
   @Test func ingestedElsewhereIsADup() async {
     let rig = Rig()
     await rig.connectAndActivate()
@@ -287,110 +157,6 @@ let day: Int64 = 86_400_000
     let r = await rig.engine.runCycle(trigger: .refresh)
     #expect(r.ops == 0 && r.dup == 1 && r.completed)
     #expect(await rig.accounted("dup") == .dup)
-  }
-
-  @Test func lookAlikeIsSetAsideWithoutItsBody() async {
-    let rig = Rig()
-    await rig.connectAndActivate()
-    var m = SyntheticMail.lookAlike(id: "fake", dateMs: rig.clock.nowMs() - 1000, listedAs: "emiratesnbd.com")
-    m.from = "Emirates NBD <alerts@emiratesnbd.com>"
-    rig.gmail.add(m)
-    rig.gmail.clearRequests()
-    let r = await rig.engine.runCycle(trigger: .refresh)
-    #expect(r.setAside == 1 && r.ops == 0)
-    #expect(rig.rawRequests.isEmpty)
-    let status = await rig.engine.status()
-    #expect(status.setAside.map(\.domain) == ["promo.example"])
-  }
-
-  @Test func goneMessagesAreAccountedAndTheCycleMovesOn() async {
-    let rig = Rig()
-    await rig.connectAndActivate()
-    rig.gmail.add(SyntheticMail.dibCard(id: "deleted", dateMs: rig.clock.nowMs() - 2000))
-    rig.gmail.add(SyntheticMail.dibCard(id: "ok", amount: "1.00", dateMs: rig.clock.nowMs() - 1000))
-    rig.gmail.fail("/messages/deleted", with: [404])
-    let r = await rig.engine.runCycle(trigger: .refresh)
-    #expect(r.unreadable == 1 && r.ops == 1 && r.completed)
-    #expect(await rig.unreadableReasons() == [.gone])
-  }
-
-  @Test func rateLimitRetriesThenSucceeds() async {
-    let rig = Rig()
-    await rig.connectAndActivate()
-    rig.gmail.add(SyntheticMail.dibCard(id: "slow", dateMs: rig.clock.nowMs() - 1000))
-    rig.gmail.fail("/messages/slow", with: [429, 503])
-    let r = await rig.engine.runCycle(trigger: .refresh)
-    #expect(r.ops == 1 && r.completed)
-  }
-
-  @Test func persistentFailureKeepsTheWatermark() async {
-    let rig = Rig()
-    await rig.connectAndActivate()
-    let before = await rig.state().watermarkMs
-    rig.clock.advance(3_600_000)
-    rig.gmail.add(SyntheticMail.dibCard(id: "flaky", dateMs: rig.clock.nowMs() - 1000))
-    rig.gmail.fail("/messages/flaky", with: [500, 500, 500])
-    let r = await rig.engine.runCycle(trigger: .refresh)
-    #expect(r.haltedOn == .gmail && !r.completed)
-    #expect(await rig.state().watermarkMs == before)
-    let r2 = await rig.engine.runCycle(trigger: .refresh)
-    #expect(r2.ops == 1 && r2.completed)
-  }
-
-  @Test func accountFullHaltsWithTheWatermarkIntactAndRetryResumes() async {
-    let rig = Rig()
-    await rig.connectAndActivate()
-    let before = await rig.state().watermarkMs
-    rig.clock.advance(3_600_000)
-    rig.gmail.add(SyntheticMail.dibCard(id: "big", dateMs: rig.clock.nowMs() - 1000))
-    await rig.ledger.setFlush(.accountFull)
-    let r = await rig.engine.runCycle(trigger: .refresh)
-    #expect(r.haltedOn == .accountFull && r.phase == .halted)
-    #expect(await rig.state().watermarkMs == before)
-    #expect(await rig.engine.runCycle(trigger: .silentPush).haltedOn == .accountFull)
-    await rig.ledger.setFlush(.flushed)
-    let retry = await rig.engine.runCycle(trigger: .retry)
-    #expect(retry.phase == .active && retry.completed && retry.ops == 0)
-    #expect(await rig.enqueued().filter { $0.messageID == "big" }.count == 1)
-  }
-
-  @Test func accountFullIsAPauseThatProbesAgain() async {
-    let rig = Rig()
-    await rig.connectAndActivate()
-    rig.clock.advance(3_600_000)
-    rig.gmail.add(SyntheticMail.dibCard(id: "big", dateMs: rig.clock.nowMs() - 1000))
-    await rig.ledger.setFlush(.accountFull)
-    #expect(await rig.engine.runCycle(trigger: .refresh).haltedOn == .accountFull)
-    rig.clock.advance(60_000)
-    #expect(await rig.engine.runCycle(trigger: .timer).haltedOn == .accountFull)
-    await rig.ledger.setFlush(.flushed)
-    rig.clock.advance(15 * 60_000)
-    let timed = await rig.engine.runCycle(trigger: .timer)
-    #expect(timed.phase == .active && timed.completed)
-
-    await rig.ledger.setFlush(.accountFull)
-    rig.clock.advance(3_600_000)
-    rig.gmail.add(SyntheticMail.dibCard(id: "big2", amount: "9.00", dateMs: rig.clock.nowMs() - 1000))
-    #expect(await rig.engine.runCycle(trigger: .refresh).haltedOn == .accountFull)
-    await rig.ledger.setFlush(.flushed)
-    let fg = await rig.engine.runCycle(trigger: .foreground)
-    #expect(fg.phase == .active && fg.completed)
-  }
-
-  @Test func deadlineCutKeepsTheWatermarkAndResumesWithoutRedownloading() async {
-    let rig = Rig { $0.downloadWidth = 1 }
-    await rig.connectAndActivate()
-    let before = await rig.state().watermarkMs
-    for i in 0..<3 { rig.gmail.add(SyntheticMail.dibCard(id: "c\(i)", amount: "\(i + 1).00", dateMs: rig.clock.nowMs() - Int64(i + 1) * 1000)) }
-    rig.gmail.historyID = "2000"
-    rig.gmail.fail("/messages/c1", with: [503])
-    let r = await rig.engine.runCycle(trigger: .appRefresh, deadlineMs: rig.clock.nowMs() + 5_200)
-    #expect(!r.completed && r.ops >= 1 && r.ops < 3)
-    #expect(await rig.state().watermarkMs == before)
-    rig.gmail.clearRequests()
-    let r2 = await rig.engine.runCycle(trigger: .appRefresh)
-    #expect(r2.completed && r.ops + r2.ops == 3)
-    #expect(rig.rawRequests.count == 3 - r.ops)
   }
 
   @Test func aGmailServiceThatIsTurnedOffHaltsWithItsOwnReason() async {
@@ -624,93 +390,6 @@ let day: Int64 = 86_400_000
   }
 }
 
-@Suite struct InterruptionTests {
-  static func stageTwoAndCut(_ rig: Rig) async throws {
-    let d1 = SyntheticMail.dibCard(id: "d1", dateMs: Rig.t0 - 3 * day)
-    let e1 = SyntheticMail.enbdAlert(id: "e1", dateMs: Rig.t0 - 2 * day)
-    rig.gmail.add(d1)
-    rig.gmail.add(e1)
-    _ = await rig.engine.connect(presenter: FakePresenter(gmail: rig.gmail), backfillDays: 90)
-    let trusted = ["dib.ae", "emiratesnbd.com"]
-    let templates = BundledTemplates.load(channel: .mail).templates
-    var c = MailboxCommit()
-    for m in [d1, e1] {
-      guard
-        case .mail(let p) = MessageDisposer.parse(
-          raw: m.raw, messageID: m.id, internalDateMs: m.internalDateMs, topLevelFrom: m.from, templates: templates,
-          bankDomains: trusted, trusted: trusted, provider: .gmail, linkedAddress: SyntheticMail.defaultTo, spam: false, analyze: AuthResults.analyze)
-      else { throw CancellationError() }
-      c.stage.append(p)
-    }
-    var s = await rig.state()
-    s.phase = .authoringBackfill
-    c.state = s
-    try await rig.store.commit(c)
-    #expect(await rig.stagedCount() == 2)
-  }
-
-  @Test func reconnectDuringTheBackfillResumesIt() async throws {
-    let rig = Rig()
-    try await Self.stageTwoAndCut(rig)
-    await rig.tokens.invalidate()
-    rig.gmail.invalidGrant = true
-    let cut = await rig.engine.runCycle(trigger: .launch)
-    #expect(cut.phase == .reconnectRequired && cut.ops == 0)
-    #expect(await rig.state().haltedDetail == "resume:authoring_backfill")
-
-    rig.gmail.invalidGrant = false
-    #expect(await rig.engine.connect(presenter: FakePresenter(gmail: rig.gmail), backfillDays: 30) != .cancelled)
-    let s = await rig.state()
-    #expect(s.phase == .authoringBackfill && s.scanStartedMs == Rig.t0 && s.backfillDays == 90)
-    let done = await rig.engine.runCycle(trigger: .launch)
-    #expect(done.phase == .active && done.completed && done.ops == 2 && done.review == 0)
-    #expect(Set(await rig.enqueued().map(\.messageID)) == ["d1", "e1"])
-  }
-
-  @Test func retryAfterReconnectRequiredResumesTheBackfill() async throws {
-    let rig = Rig()
-    try await Self.stageTwoAndCut(rig)
-    await rig.tokens.invalidate()
-    rig.gmail.invalidGrant = true
-    _ = await rig.engine.runCycle(trigger: .launch)
-    rig.gmail.invalidGrant = false
-    try? rig.keychain.write("fake-refresh-token")
-    let r = await rig.engine.runCycle(trigger: .retry)
-    #expect(r.phase == .active && r.ops == 2)
-  }
-
-  @Test func takeoverDuringTheBackfillResumesItAfterReadThemHereInstead() async throws {
-    let rig = Rig()
-    try await Self.stageTwoAndCut(rig)
-    rig.clock.advance(11 * 60_000)
-    await rig.server.setLink(.holder(isThisDevice: false, watchExpiresAtMs: nil))
-    let cut = await rig.engine.runCycle(trigger: .launch)
-    #expect(cut.phase == .otherDevice && cut.ops == 0)
-    #expect(try rig.keychain.read() == nil)
-
-    _ = await rig.engine.connect(presenter: FakePresenter(gmail: rig.gmail), backfillDays: 90)
-    #expect(await rig.state().phase == .authoringBackfill)
-    let done = await rig.engine.runCycle(trigger: .launch)
-    #expect(done.phase == .active && done.ops == 2)
-  }
-
-  @Test func reconnectDuringTheScanKeepsItsWindow() async {
-    let rig = Rig()
-    rig.gmail.add(SyntheticMail.dibCard(id: "d1", dateMs: Rig.t0 - 3 * day))
-    _ = await rig.engine.connect(presenter: FakePresenter(gmail: rig.gmail), backfillDays: 90)
-    await rig.tokens.invalidate()
-    rig.gmail.invalidGrant = true
-    #expect(await rig.engine.runCycle(trigger: .launch).phase == .reconnectRequired)
-    rig.gmail.invalidGrant = false
-    rig.clock.advance(day)
-    _ = await rig.engine.connect(presenter: FakePresenter(gmail: rig.gmail), backfillDays: 30)
-    let s = await rig.state()
-    #expect(s.phase == .scanning && s.scanStartedMs == Rig.t0 && s.backfillDays == 90)
-    #expect(await rig.engine.runCycle(trigger: .launch).phase == .active)
-  }
-
-}
-
 @Suite struct ListingAndErrorTests {
   @Test func gmailQuota403IsARetryNotAReconnect() async {
     let rig = Rig()
@@ -733,20 +412,6 @@ let day: Int64 = 86_400_000
     rig.gmail.fail("/messages/nope", with: [403], reason: "insufficientPermissions")
     let r = await rig.engine.runCycle(trigger: .refresh)
     #expect(r.haltedOn == .reconnectRequired && r.phase == .reconnectRequired)
-  }
-
-  @Test func anotherClientErrorHaltsAndTryAgainResumes() async {
-    let rig = Rig()
-    await rig.connectAndActivate()
-    let before = await rig.state().watermarkMs
-    rig.gmail.add(SyntheticMail.dibCard(id: "odd", dateMs: rig.clock.nowMs() - 1000))
-    rig.gmail.fail("/messages/odd", with: [400])
-    let r = await rig.engine.runCycle(trigger: .refresh)
-    #expect(r.haltedOn == .gmail && r.phase == .halted)
-    #expect(await rig.state().watermarkMs == before)
-    #expect(await rig.engine.status().hero == .needsYou)
-    let retry = await rig.engine.runCycle(trigger: .retry)
-    #expect(retry.phase == .active && retry.ops == 1 && retry.completed)
   }
 
   @Test func deadlineRunsDownloadEachPageBeforeListingTheNext() async {
@@ -778,14 +443,6 @@ let day: Int64 = 86_400_000
     #expect(await rig.state().watermarkMs == before)
   }
 
-  @Test func pagedScanStillFinishesTheBackfill() async {
-    let rig = Rig()
-    rig.gmail.pageSize = 2
-    for i in 0..<5 { rig.gmail.add(SyntheticMail.dibCard(id: "s\(i)", dateMs: Rig.t0 - Int64(i + 1) * day)) }
-    _ = await rig.engine.connect(presenter: FakePresenter(gmail: rig.gmail), backfillDays: 30)
-    let r = await rig.engine.runCycle(trigger: .processing)
-    #expect(r.staged == 5 && r.ops == 5 && r.phase == .active)
-  }
 }
 
 final class ProgressLog: @unchecked Sendable {

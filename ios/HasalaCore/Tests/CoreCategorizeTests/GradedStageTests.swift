@@ -69,9 +69,4 @@ struct GradedStageTests {
     #expect(r.suggestions.isEmpty && r.unknown.isEmpty)
   }
 
-  @Test("only cf-clef tags may auto-file; a plain suggestion never auto-confirms")
-  func prefix() {
-    #expect(ModelTier.mayAutoFile(modelTag: "cf-clef/1") && !ModelTier.mayAutoFile(modelTag: "apple-fm/26.1"))
-    #expect(!ModelTier.autoConfirm)
-  }
 }

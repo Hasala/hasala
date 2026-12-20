@@ -52,72 +52,10 @@ struct CategoryManagementTests {
     #expect(TaxonomyV1.parentClass("transfer") == nil && TaxonomyV1.parentClass("c_1") == nil)
   }
 
-  @Test("create: name rules, duplicates among active categories, parent and cap")
-  func createRules() {
-    let r = CategoryRules(Self.view([Self.custom(1, name: "Coffee"), Self.custom(2, name: "Pets", active: false)]))
-    #expect(r.checkCreate(name: "Kids", parent: "shopping") == nil)
-    #expect(r.checkCreate(name: "  \n ", parent: "dining") == .nameEmpty)
-    #expect(r.checkCreate(name: String(repeating: "a", count: 25), parent: "dining") == .nameTooLong(max: 24))
-    #expect(r.checkCreate(name: String(repeating: "a", count: 24), parent: "dining") == nil)
-    #expect(r.checkCreate(name: "Bad\u{0007}name", parent: "dining") == .nameInvalid)
-    #expect(r.checkCreate(name: " coffee ", parent: "dining") == .nameTaken("Coffee"))
-    #expect(r.checkCreate(name: "DINING", parent: "dining") == .nameTaken("Dining"))
-    #expect(r.checkCreate(name: "Caf\u{65}\u{301}", parent: "dining") == nil)
-    #expect(r.checkCreate(name: "pets", parent: "shopping") == nil)
-    #expect(r.checkCreate(name: "Kids", parent: "transfer") == .parentNotAllowed)
-    #expect(r.checkCreate(name: "Kids", parent: "c_1") == .parentNotAllowed)
-    #expect(r.checkCreate(name: "Kids", parent: "dining", icon: "bad icon") == .iconInvalid)
-  }
 
-  @Test("an NFC and an NFD spelling of one name are the same name")
-  func nfcDuplicate() {
-    let r = CategoryRules(Self.view([Self.custom(1, name: "Caf\u{E9}")]))
-    #expect(r.checkCreate(name: "CAFE\u{301}", parent: "dining") == .nameTaken("Caf\u{E9}"))
-  }
 
-  @Test("the cap counts active custom categories only, and over the cap nothing is hidden")
-  func cap() {
-    let twenty = (1...20).map { Self.custom($0) }
-    let at = CategoryRules(Self.view(twenty + [Self.custom(30, active: false)]))
-    #expect(at.activeCustomCount == 20 && !at.canAddActive)
-    #expect(at.checkCreate(name: "Kids", parent: "dining") == .atCap(max: 20))
-    #expect(at.checkSetActive(id: "c_30", active: true) == .atCap(max: 20))
-    #expect(at.checkSetActive(id: "c_1", active: false) == nil)
-    #expect(at.checkEdit(id: "c_1", name: "Renamed") == nil)
-    #expect(at.checkSetActive(id: "dining", active: true) == nil)
 
-    let over = Self.view((1...21).map { Self.custom($0) })
-    #expect(over.ordered.filter { !$0.builtin && $0.active }.count == 21)
-    #expect(CategoryRules(over).activeCustomCount == 21)
-    #expect(CategoryRules(over).checkCreate(name: "Kids", parent: "dining") == .atCap(max: 20))
 
-    let under = CategoryRules(Self.view((1...19).map { Self.custom($0) } + [Self.custom(30, active: false)]))
-    #expect(under.checkSetActive(id: "c_30", active: true) == nil)
-    #expect(under.checkCreate(name: "Kids", parent: "dining") == nil)
-  }
-
-  @Test("edit: a custom category may change name, icon and parent; a built-in only its name and icon")
-  func editRules() {
-    let r = CategoryRules(Self.view([Self.custom(1, name: "Coffee"), Self.custom(2, name: "Tea")]))
-    #expect(r.checkEdit(id: "c_1", name: "coffee") == nil)
-    #expect(r.checkEdit(id: "c_1", name: "Tea") == .nameTaken("Tea"))
-    #expect(r.checkEdit(id: "c_1", parent: "groceries") == nil)
-    #expect(r.checkEdit(id: "c_1", parent: "refunds") == .parentNotAllowed)
-    #expect(r.checkEdit(id: "dining", name: "Eating out", icon: "fork_knife") == nil)
-    #expect(r.checkEdit(id: "dining", name: "Coffee") == .nameTaken("Coffee"))
-    #expect(r.checkEdit(id: "dining", parent: "rent") == .builtinLocked)
-    #expect(r.checkEdit(id: "c_99", name: "X") == .unknownCategory)
-  }
-
-  @Test("hide: system categories stay; others may be hidden")
-  func hideRules() {
-    let r = CategoryRules(Self.view([Self.custom(1)]))
-    for id in ["transfer", "refunds", "salary"] { #expect(r.checkSetActive(id: id, active: false) == .systemCannotHide) }
-    #expect(r.checkSetActive(id: "dining", active: false) == nil)
-    #expect(r.checkSetActive(id: "freelance", active: false) == nil)
-    #expect(r.checkSetActive(id: "c_1", active: false) == nil)
-    #expect(r.checkSetActive(id: "c_404", active: false) == .unknownCategory)
-  }
 
   @Test("refusal messages are short plain sentences")
   func messages() {

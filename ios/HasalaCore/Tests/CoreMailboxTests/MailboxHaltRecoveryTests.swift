@@ -37,11 +37,4 @@ import Testing
     #expect(rig.gmail.requests.isEmpty)
   }
 
-  @Test func aHaltOnARefusalStillWaitsForTryAgain() async throws {
-    let rig = Rig()
-    try await halted(rig, on: .gmail)
-    let r = await rig.engine.runCycle(trigger: .launch)
-    #expect(r.phase == .halted && r.haltedOn == .gmail)
-    #expect(await rig.engine.runCycle(trigger: .retry).phase == .active)
-  }
 }

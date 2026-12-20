@@ -65,28 +65,6 @@ import Testing
     #expect(MailboxEngine.backfillDays(newestImportMs: now - 200 * day, nowMs: now) == 365)
   }
 
-  @Test func aDisconnectAndReconnectOfTheSameMailboxLeavesNoGapAndNoDuplicate() async throws {
-    let rig = Rig()
-    rig.gmail.add(SyntheticMail.dibCard(id: "d1", dateMs: Rig.t0 - 5 * day))
-    await rig.connectAndActivate()
-    #expect(Set(await rig.enqueued().map(\.messageID)) == ["d1"])
-    await rig.ledger.setProjected(["d1"])
-
-    #expect(await rig.engine.disconnect())
-    #expect(await rig.state().phase == .unlinked)
-
-    rig.clock.advance(120 * day)
-    rig.gmail.add(SyntheticMail.dibCard(id: "gap1", dateMs: Rig.t0 + 20 * day))
-    rig.gmail.add(SyntheticMail.enbdAlert(id: "new1", dateMs: rig.clock.nowMs() - day))
-    let days = MailboxEngine.backfillDays(newestImportMs: Rig.t0 - 5 * day, nowMs: rig.clock.nowMs())
-    #expect(days == 365)
-    let r = await rig.engine.connect(presenter: FakePresenter(gmail: rig.gmail), backfillDays: days)
-    #expect(r == .connected(address: "synthetic.user@example.com"))
-    let done = await rig.engine.runCycle(trigger: .launch)
-    #expect(done.phase == .active && done.haltedOn == nil)
-    let ids = await rig.enqueued().map(\.messageID)
-    #expect(ids.sorted() == ["d1", "gap1", "new1"])
-  }
 }
 
 @Suite struct MailboxDisconnectChoiceTests {

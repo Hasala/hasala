@@ -9,6 +9,8 @@ import Testing
 let user = UserID("6f1c2b9e-4d3a-4f5b-8c7d-0e1f2a3b4c5d")!
 let writer = WriterID("ios-0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d")!
 
+// Write, read, delete, access groups, accounts and the locked device are checked as a state
+// machine in KeychainStoreSpec.swift.
 @Suite("HasalaKeychain")
 struct KeychainTests {
   @Test("items are data-protection, non-synchronizable, with §4.4's accessibility")
@@ -25,45 +27,12 @@ struct KeychainTests {
     #expect(a["accessible"] == "\(kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly)")
   }
 
-  @Test("write adds, then updates a duplicate; read-back must match")
-  func writes() throws {
+  @Test("a write whose read-back does not match is refused")
+  func readBack() throws {
     let api = InMemoryKeychainAPI()
     let k = KeychainSecretStore(accessGroup: nil, api: api)
-    try k.write(.accountBinding, Data("a".utf8))
-    try k.write(.accountBinding, Data("b".utf8))
-    #expect(try k.read(.accountBinding) == Data("b".utf8))
     api.corruptReads = true
     #expect(throws: SecretStoreError.readBackMismatch) { try k.write(.accountBinding, Data("c".utf8)) }
-  }
-
-  @Test("absent → nil; locked → throws notNow (never nil); delete of an absent item succeeds")
-  func reads() throws {
-    let api = InMemoryKeychainAPI()
-    let k = KeychainSecretStore(accessGroup: nil, api: api)
-    #expect(try k.read(.gmailRefresh(userID: user)) == nil)
-    try k.write(.gmailRefresh(userID: user), Data("t".utf8))
-    api.locked = true
-    #expect(throws: SecretStoreError.notNow(status: errSecInteractionNotAllowed)) {
-      _ = try k.read(.gmailRefresh(userID: user))
-    }
-    api.locked = false
-    try k.delete(.gmailRefresh(userID: user))
-    try k.delete(.gmailRefresh(userID: user))
-    #expect(try k.read(.gmailRefresh(userID: user)) == nil)
-  }
-
-  @Test("accounts lists one service's items in the store's group; none is empty; locked throws")
-  func accounts() throws {
-    let api = InMemoryKeychainAPI()
-    let k = KeychainSecretStore(accessGroup: "G1", api: api)
-    let elsewhere = KeychainSecretStore(accessGroup: "G2", api: api)
-    #expect(try k.accounts(service: "app.hasala.writer-key").isEmpty)
-    try k.write(.writerKey(userID: user, writerID: writer), Data(count: 33))
-    try k.write(.approvalKey(userID: user, writerID: writer), Data(count: 8))
-    try elsewhere.write(.writerKey(userID: user, writerID: writer), Data(count: 33))
-    #expect(try k.accounts(service: "app.hasala.writer-key") == ["\(user.string):\(writer.string)"])
-    api.locked = true
-    #expect(throws: SecretStoreError.self) { _ = try k.accounts(service: "app.hasala.writer-key") }
   }
 
   @Test("the purge deletes every service in every group and reports completeness")

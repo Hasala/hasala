@@ -5,6 +5,8 @@ import Testing
 private func parse(_ s: String) throws -> JSONValue { try JSONParser.parse(text: s) }
 private func js(_ v: JSONValue) -> String { JSONWriter().string(v) }
 
+// Round trips, whitespace, the JavaScript writer and key order, key sorting and malformed input
+// are in JSONSpec.swift.
 @Suite("parser")
 struct ParserTests {
   @Test("number literals are kept exactly as written")
@@ -25,21 +27,6 @@ struct ParserTests {
     #expect(n("9223372036854775807").int64Value == .max && n("9223372036854775808").int64Value == nil)
     #expect(n("-0").int64Value == 0 && n("1.5").int64Value == nil)
     #expect(n("1.0").isIntegerLiteral == false && n("-7").isIntegerLiteral)
-  }
-
-  @Test("RFC 8259 grammar is enforced", arguments: [
-    "", " ", "01", "1.", ".5", "+1", "-", "1e", "1e+", "0x10", "NaN", "Infinity", "-Infinity", "tru", "nul",
-    "[1,]", "{\"a\":1,}", "{'a':1}", "{a:1}", "[1 2]", "{\"a\" 1}", "\"abc", "\"\\x\"", "\"\\u12\"",
-    "\"\\uZZZZ\"", "\"a\u{01}b\"", "\"a\nb\"", "[1]]", "{} {}", "// c\n1", "\u{A0}1", "\u{0B}1", "\u{0C}1",
-    "\u{FEFF}1", "[\"\\uD800\\uZZZZ\"]",
-  ])
-  func refusals(_ text: String) {
-    #expect(throws: JSONParseError.self) { try parse(text) }
-  }
-
-  @Test("JSON whitespace is space, tab, LF and CR only")
-  func whitespace() throws {
-    #expect(try parse(" \t\n\r[ 1 ,\t2\r\n] ") == .array([.number(JSONNumber(1)), .number(JSONNumber(2))]))
   }
 
   @Test("duplicate keys are last-wins at the first position, as JSON.parse")
@@ -114,14 +101,6 @@ struct WriterTests {
     #expect(js(.string(s)) == "\"\\\"\\\\\\b\\f\\n\\r\\t\\u0001\\u001f/<>&\u{2028}\u{2029}\u{7F}\u{80}é\u{1F600}\"")
   }
 
-  @Test("JavaScript key order: array indices first, ascending, then insertion order")
-  func keyOrder() throws {
-    let v = try parse(#"{"b":1,"1":2,"0":3,"a":4,"4294967295":5,"01":6,"4294967294":7,"-1":8}"#)
-    #expect(js(v) == #"{"0":3,"1":2,"4294967294":7,"b":1,"a":4,"4294967295":5,"01":6,"-1":8}"#)
-    #expect(
-      JSONWriter(keyOrder: .insertion).string(v) == #"{"b":1,"1":2,"0":3,"a":4,"4294967295":5,"01":6,"4294967294":7,"-1":8}"#)
-  }
-
   static let numbers: [(String, String)] = [
     ("1.50", "1.5"), ("1e2", "100"), ("-0", "0"), ("0.0", "0"), ("1e21", "1e+21"), ("1e-7", "1e-7"),
     ("123456789012345678901", "123456789012345680000"), ("0.000001", "0.000001"), ("1.5e-7", "1.5e-7"),
@@ -140,17 +119,4 @@ struct WriterTests {
     #expect(JSONWriter(numbers: .literal).string(v) == literal)
   }
 
-  @Test("compact output with no whitespace; round trip is value-stable")
-  func compact() throws {
-    let text = #"{ "v" : 1 , "ops" : [ { "a" : [ ] , "b" : { } , "c" : null , "d" : false } ] }"#
-    let v = try parse(text)
-    #expect(js(v) == #"{"v":1,"ops":[{"a":[],"b":{},"c":null,"d":false}]}"#)
-    #expect(try parse(js(v)) == v)
-  }
-
-  @Test("sorting keys by UTF-8 bytes (serializeState's canonical order), recursively")
-  func sortedKeys() throws {
-    let v = try parse(#"{"b":{"z":1,"é":2,"e":3},"a":[{"y":1,"x":2}],"B":0}"#)
-    #expect(js(v.sortingKeysByUTF8()) == #"{"B":0,"a":[{"x":2,"y":1}],"b":{"e":3,"z":1,"é":2}}"#)
-  }
 }

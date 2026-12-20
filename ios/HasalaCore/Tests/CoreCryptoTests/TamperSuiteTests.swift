@@ -54,6 +54,8 @@ struct TamperBase {
   }
 }
 
+// T08-T12 and T15-T17 (every AAD, nonce, ciphertext and tag byte; another counter, user or key)
+// are checked over generated frames in CryptoSpec.swift.
 @Suite("spec 01 §15.3: the tamper suite (reader)")
 struct TamperSuiteTests {
   let base: TamperBase
@@ -98,34 +100,6 @@ struct TamperSuiteTests {
       unlocked.open(two, envelope: base.env2, prevHash: base.frame1.blobHash) == .setAside(.aeadFailed, alarm: true))
   }
 
-  @Test("T08 aad_len ±1 and 0xFFFF; T09 every AAD byte")
-  func aad() {
-    let l = base.env2.aad.count
-    for d in [1, -1] {
-      let f = base.mutate { $0[6] = UInt8(l + d) }
-      #expect(base.open(f) == .hardStop(.tampered(.aadMismatch)))
-    }
-    let huge = base.mutate { $0[5] = 0xff; $0[6] = 0xff }
-    #expect(LooksSealed.check(huge) == .aadLen)
-    #expect(base.open(huge) == .hardStop(.tampered(.badHeader)))
-    for i in 7..<(7 + l) {
-      let f = base.mutate { $0[i] ^= 0x01 }
-      #expect(base.open(f) == .hardStop(.tampered(.aadMismatch)), "byte \(i)")
-    }
-  }
-
-  @Test("T10-T12 nonce, ciphertext and tag bytes: accepted, then set aside with the alarm")
-  func aead() {
-    let layout = FrameV3.Layout(aadLength: base.env2.aad.count, frameLength: 1024)
-    var positions = Array(layout.nonce) + Array(layout.tag)
-    positions += [layout.region.lowerBound, layout.region.upperBound - 1]
-    positions += stride(from: layout.region.lowerBound, to: layout.region.upperBound, by: 64)
-    for i in positions {
-      let f = base.mutate { $0[i] ^= 0x01 }
-      #expect(base.open(f) == .setAside(.aeadFailed, alarm: true), "byte \(i)")
-    }
-  }
-
   @Test("T13 a row prev_hash that is not the pinned head breaks the chain")
   func t13() {
     let row = Chain.Row(
@@ -146,23 +120,6 @@ struct TamperSuiteTests {
       blobHash: Chain.hash(prev: base.frame1.blobHash, frame: spliced.bytes), blob: spliced.bytes)
     try Chain.verify(writerID: testWriter.string, stream: "hot", rows: [row], pinned: Chain.Head(counter: 1, hash: base.frame1.blobHash))
     #expect(base.open(spliced.bytes) == .setAside(.aeadFailed, alarm: true))
-  }
-
-  @Test("T15 served at another counter, T16 another user's frame: aadMismatch")
-  func t15t16() throws {
-    #expect(
-      base.open(base.frame2.bytes, envelope: try Envelope(userID: testUser, writerID: testWriter, counter: 3))
-        == .hardStop(.tampered(.aadMismatch)))
-    let other = UserID("0f1e2d3c-4b5a-4968-8776-655443322110")!
-    #expect(
-      base.open(base.frame2.bytes, envelope: try Envelope(userID: other, writerID: testWriter, counter: 2))
-        == .hardStop(.tampered(.aadMismatch)))
-  }
-
-  @Test("T17 the device holds another K_1")
-  func t17() throws {
-    let wrong = Opener(epochHWM: 1, keys: [try EpochKey(epoch: 1, key: Data(repeating: 3, count: 32))])
-    #expect(wrong.open(base.frame2.bytes, envelope: base.env2, prevHash: base.frame1.blobHash) == .setAside(.aeadFailed, alarm: true))
   }
 
   @Test("T18 truncated to 1023 or extended to 1025")

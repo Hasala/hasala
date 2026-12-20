@@ -137,9 +137,6 @@ struct OutlookRig {
 
   var listRequests: [FakeGraph.Recorded] { graph.graphRequests.filter { $0.path == "/v1.0/me/messages" } }
   var rawRequests: [FakeGraph.Recorded] { graph.graphRequests.filter { $0.path.hasSuffix("/$value") } }
-  var metadataRequests: [FakeGraph.Recorded] {
-    graph.graphRequests.filter { $0.path.hasPrefix("/v1.0/me/messages/") && !$0.path.hasSuffix("/$value") }
-  }
   func subscriptionRequests(_ method: String) -> [FakeGraph.Recorded] {
     graph.graphRequests.filter { $0.method == method && $0.path.hasPrefix("/v1.0/subscriptions") }
   }

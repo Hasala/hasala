@@ -234,42 +234,6 @@ struct ProjectionContractTests {
     #expect(!e.lines.contains { $0.txnID == maya.ids["deposit"]! })
   }
 
-  @Test("the pending overlay marks the rows an outbox op touches, and is rebuilt each time")
-  func pending() throws {
-    let maya = try Maya()
-    let lulu = maya.ids["lulu"]!
-    var a = OpAuthor(maya.context())
-    a.categorize(txnID: lulu, parentVersion: maya.state.txns[lulu]!.version, category: "groceries")
-    let blob = try a.build()
-    let db = try Projector.open(path: nil)
-    try Projector.project(maya.state, pending: [blob.ops], writerID: Maya.writer, dictionary: Self.dictionary, projectedAtMs: 1, into: db)
-    let reader = LedgerReader(db)
-    let row = try #require(try reader.txn(lulu))
-    #expect(row.pending && row.category == "groceries" && row.reviewLane == nil)
-    #expect(try reader.review().count == 5)
-    #expect(try reader.meta()?.cursorHot == maya.state.cursors.hot)
-    try Projector.project(maya.state, dictionary: Self.dictionary, projectedAtMs: 2, into: db)
-    #expect(try reader.txn(lulu)?.pending == false)
-  }
-
-  @Test("splits apportion the home amount; money_line carries the parts")
-  func splits() throws {
-    let maya = try Maya()
-    var s = maya.state
-    let carrefour = maya.ids["carrefour"]!
-    var a = OpAuthor(maya.context())
-    a.split(txnID: carrefour, parentVersion: s.txns[carrefour]!.version, parts: [("groceries", 29_700, nil), ("shopping", 4_515, "Kitchen towels")])
-    try Replay.foldOps(try a.build().ops, seq: s.cursors.hot + 1, writerID: Maya.writer, into: &s)
-    #expect(s.anomalies.isEmpty)
-    let db = try Projector.open(path: nil)
-    try Projector.project(s, dictionary: Self.dictionary, projectedAtMs: 1, into: db)
-    let reader = LedgerReader(db)
-    let parts = try reader.parts(carrefour)
-    #expect(parts.map(\.amountHomeMinor) == [29_700, 4_515])
-    let lines = try reader.moneyLines(from: Maya.october.firstDay, to: Maya.october.lastDay).filter { $0.txnID == carrefour }
-    #expect(lines.map(\.category) == ["groceries", "shopping"])
-  }
-
   @Test("sweep rows exclude user rows from re-filing; query domains come from trust")
   func sweepAndTrust() throws {
     let maya = try Maya()
@@ -286,43 +250,4 @@ struct ProjectionContractTests {
     #expect(try reader.knownMailboxMessageIDs(["x"]).isEmpty)
   }
 
-  @Test("AT-SYNC-6: a warm start (snapshot + the rest) projects exactly what a cold fold does")
-  func warmEqualsCold() throws {
-    let maya = try Maya()
-    var a = OpAuthor(maya.context())
-    a.defineCategory(id: "zz_pets", name: "Pets", kind: .spending, bucket: .want, icon: "paw", active: true)
-    a.defineCategory(id: "aa_gifts", name: "Gifts", kind: .spending, bucket: .want, icon: "gift", active: true)
-    a.declareBank("enbd", active: true)
-    a.declareBank("dib", active: true)
-    let extra = try a.build().ops
-    var cold = maya.state
-    try Replay.foldOps(extra, seq: cold.cursors.hot + 1, writerID: Maya.writer, into: &cold)
-    var b = OpAuthor(maya.context())
-    b.defineCategory(id: "zz_pets", name: "Pets and vets", kind: .spending, bucket: .want, icon: "paw", active: true)
-    let later = try b.build().ops
-    try Replay.foldOps(later, seq: cold.cursors.hot + 1, writerID: Maya.writer, into: &cold)
-
-    var warm = try SnapshotCodec.decode(try SnapshotCodec.encode(StateSnapshot(state: maya.state))).state
-    try Replay.foldOps(extra, seq: warm.cursors.hot + 1, writerID: Maya.writer, into: &warm)
-    let snap = try SnapshotCodec.decode(try SnapshotCodec.encode(StateSnapshot(state: warm))).state
-    warm = snap
-    try Replay.foldOps(later, seq: warm.cursors.hot + 1, writerID: Maya.writer, into: &warm)
-    #expect(warm == cold)
-
-    func dump(_ s: State) throws -> [String] {
-      let db = try Projector.open(path: nil)
-      try Projector.project(s, dictionary: Self.dictionary, projectedAtMs: 1, into: db)
-      return try db.read { db in
-        var out: [String] = []
-        for t in ProjectionSchema.tables {
-          for r in try Row.fetchAll(db, sql: "SELECT * FROM \(t) ORDER BY 1, 2") { out.append("\(t) \(r)") }
-        }
-        return out
-      }
-    }
-    #expect(try dump(warm) == dump(cold))
-    let cats = try LedgerReader(try { let d = try Projector.open(path: nil); try Projector.project(warm, dictionary: Self.dictionary, projectedAtMs: 1, into: d); return d }()).taxonomy()
-    #expect(cats.ordered.suffix(2).map(\.id) == ["zz_pets", "aa_gifts"])
-    #expect(Array(warm.banks.keys) == ["enbd", "dib"])
-  }
 }

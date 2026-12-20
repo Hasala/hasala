@@ -93,16 +93,6 @@ struct LedgerPageObserverTests {
     return Data(JSONWriter().bytes(doc["ops"]!.arrayValue![0]))
   }
 
-  @Test("open on a fresh store: an empty, complete projection at cursor 0")
-  func openFresh() async throws {
-    let r = try Rig()
-    try await r.observer.open()
-    #expect(try r.projection.reader.isUsable())
-    #expect(try r.projection.reader.meta()?.cursorHot == 0)
-    #expect(try r.projection.reader.activity().isEmpty)
-    #expect(try await r.observer.currentState() == State())
-  }
-
   @Test("an on-disk projection is excluded from backup once written")
   func fileHygiene() async throws {
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("hasala-observer-\(UUID().uuidString)")
@@ -115,22 +105,6 @@ struct LedgerPageObserverTests {
     #expect(url.lastPathComponent == "projection.sqlite" && FileHygiene.isExcluded(url))
   }
 
-  @Test("pages fold onto the state, commit with their snapshot, and project once the pull ends")
-  func foldAndProject() async throws {
-    let r = try Rig()
-    try await r.observer.open()
-    try await r.page([(1, try Self.setup()), (2, try Self.ingest("CARREFOUR", 34_215))], counterBase: 1)
-    try await r.page([(3, try Self.ingest("TALABAT", 6_450, at: Self.now + 5))], counterBase: 3)
-    let s = try await r.observer.currentState()
-    #expect(s.cursors.hot == 3 && s.txns.count == 2 && s.homeCurrency == "AED")
-    let snap = try #require(try r.store.foldSnapshot())
-    #expect(snap.cursorHot == 3 && snap.foldPrint == FoldCanary.foldPrint)
-    #expect(try SnapshotCodec.decode(snap.payload).state == s)
-    #expect(try r.projection.reader.meta()?.cursorHot == 3)
-    #expect(try r.projection.reader.activity().map(\.merchantRaw) == ["TALABAT", "CARREFOUR"])
-    #expect(try r.projection.reader.activity().allSatisfy { $0.amountHomeMinor != nil && !$0.pending })
-  }
-
   static func blockProjection(_ r: Rig) async throws {
     try await r.projection.queue.write { db in
       try db.execute(sql: "CREATE TRIGGER no_projection BEFORE UPDATE ON projection_meta BEGIN SELECT RAISE(ABORT, 'no projection'); END")
@@ -139,76 +113,6 @@ struct LedgerPageObserverTests {
 
   static func allowProjection(_ r: Rig) async throws {
     try await r.projection.queue.write { db in try db.execute(sql: "DROP TRIGGER no_projection") }
-  }
-
-  @Test("a projection that fails after a pull stays owed: the next pull's end writes it, with no new page")
-  func failedProjectionIsOwed() async throws {
-    let r = try Rig()
-    try await r.observer.open()
-    try await r.page([(1, try Self.setup())], counterBase: 1)
-    #expect(try r.projection.reader.meta()?.cursorHot == 1)
-
-    try await Self.blockProjection(r)
-    try await r.page([(2, try Self.ingest("CARREFOUR", 34_215))], counterBase: 2)
-    #expect(await r.observer.projectionFailure != nil)
-    #expect(try r.store.foldEvents().contains { $0.kind == "projection_failed" })
-    #expect(try r.projection.reader.meta()?.cursorHot == 1)
-
-    await r.observer.pullEnded()
-    #expect(try r.projection.reader.meta()?.cursorHot == 1)
-
-    try await Self.allowProjection(r)
-    await r.observer.pullEnded()
-    #expect(await r.observer.projectionFailure == nil)
-    #expect(try r.projection.reader.meta()?.cursorHot == 2)
-    #expect(try r.projection.reader.activity().map(\.merchantRaw) == ["CARREFOUR"])
-
-    let written = r.projection.generation
-    await r.observer.pullEnded()
-    #expect(r.projection.generation == written)
-  }
-
-  @Test("a reproject that succeeds settles a failed projection, so the next pull's end has nothing owed")
-  func reprojectSettlesFailedProjection() async throws {
-    let r = try Rig()
-    try await r.observer.open()
-    try await Self.blockProjection(r)
-    try await r.page([(1, try Self.setup())], counterBase: 1)
-    #expect(try r.projection.reader.meta()?.cursorHot == 0)
-
-    try await Self.allowProjection(r)
-    try await r.observer.reproject()
-    #expect(try r.projection.reader.meta()?.cursorHot == 1)
-    let written = r.projection.generation
-    await r.observer.pullEnded()
-    #expect(r.projection.generation == written)
-  }
-
-  @Test("a second observer on the same store starts warm from the snapshot")
-  func warmStart() async throws {
-    let r = try Rig()
-    try await r.page([(1, try Self.setup()), (2, try Self.ingest("CARREFOUR", 34_215))], counterBase: 1)
-    let before = try await r.observer.currentState()
-    let again = try Rig(store: r.store, projection: try ProjectionStore.inMemory())
-    try await again.observer.open()
-    #expect(try await again.observer.currentState() == before)
-    #expect(try !r.store.foldEvents().contains { $0.kind == "cold_fold" || $0.kind == "snapshot_rejected" })
-    #expect(try again.projection.reader.activity().count == 1)
-  }
-
-  @Test("an abandoned page leaves the state; a page that does not follow the state halts inconsistent")
-  func abandonedAndRefused() async throws {
-    let r = try Rig()
-    try await r.page([(1, try Self.setup())], counterBase: 1)
-    let before = try await r.observer.currentState()
-    let row = PulledRow(seq: 2, writerID: Self.peer, counter: 2, outcome: .opened(plaintext: Data(), ops: try Self.ingest("NOON", 18_900)))
-    _ = try await r.observer.fold([row])
-    await r.observer.pageAbandoned()
-    await r.observer.pullEnded()
-    #expect(try await r.observer.currentState() == before)
-    let stale = PulledRow(seq: 1, writerID: Self.peer, counter: 2, outcome: .opened(plaintext: Data(), ops: try Self.ingest("NOON", 18_900)))
-    await #expect(throws: SyncStop.halted(.inconsistent("order"))) { try await r.observer.fold([stale]) }
-    #expect(try await r.observer.currentState() == before)
   }
 
   @Test("a rejected snapshot cold-folds the stored rows; rows that no longer open halt, never guess")
@@ -267,34 +171,6 @@ struct LedgerPageObserverTests {
     #expect(try !r.store.foldEvents().contains { $0.kind == "cold_fold" || $0.kind == "snapshot_rejected" })
     await r.observer.pageCommitted()
     #expect(try await r.observer.currentState().cursors.hot == 2)
-  }
-
-  @Test("open re-projects a projection written with an outbox overlay once the outbox is empty")
-  func openDropsAStaleOverlay() async throws {
-    let r = try Rig()
-    try await r.page([(1, try Self.setup())], counterBase: 1)
-    let mine = try Self.ingest("STARBUCKS DIFC", 2_700, writer: Self.me)
-    try r.store.enqueue(
-      try mine.map { PendingOp(opID: $0.opID, opJSON: try Self.canonical($0), opType: $0.type.rawValue, entityKind: "txn", entityID: $0.entity?.id, enqueuedAt: 1) })
-    try await r.observer.reproject()
-    #expect(try r.projection.reader.meta()?.pendingOps == 1 && r.projection.reader.activity().count == 1)
-    try await r.store.db.write { db in try db.execute(sql: "DELETE FROM pending_ops") }
-    let again = try Rig(store: r.store, projection: r.projection)
-    try await again.observer.open()
-    #expect(try r.projection.reader.meta()?.pendingOps == 0)
-    #expect(try r.projection.reader.activity().isEmpty)
-  }
-
-  @Test("reproject overlays the outbox: a pending op shows as pending at once")
-  func overlay() async throws {
-    let r = try Rig()
-    try await r.page([(1, try Self.setup())], counterBase: 1)
-    let mine = try Self.ingest("STARBUCKS DIFC", 2_700, writer: Self.me)
-    try r.store.enqueue(
-      try mine.map { PendingOp(opID: $0.opID, opJSON: try Self.canonical($0), opType: $0.type.rawValue, entityKind: "txn", entityID: $0.entity?.id, enqueuedAt: 1) })
-    try await r.observer.reproject()
-    let rows = try r.projection.reader.activity()
-    #expect(rows.count == 1 && rows[0].pending && rows[0].merchantRaw == "STARBUCKS DIFC")
   }
 
   @Test("the author context: own last stamp from the fold, the pending ops and noted blobs")

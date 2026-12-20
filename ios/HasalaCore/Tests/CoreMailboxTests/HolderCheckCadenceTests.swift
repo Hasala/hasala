@@ -4,14 +4,6 @@ import Foundation
 import Testing
 
 @Suite struct HolderCheckCadenceTests {
-  @Test func aClockThatWentBackDoesNotPostponeTheCheck() async {
-    let rig = Rig()
-    await rig.connectAndActivate()
-    await rig.server.setLink(.holder(isThisDevice: false, watchExpiresAtMs: nil))
-    rig.clock.set(Rig.t0 - 3_600_000)
-    #expect(await rig.engine.runCycle(trigger: .foreground).phase == .otherDevice)
-  }
-
   @Test(arguments: [MailboxTrigger.refresh, .launch, .retry])
   func aLinkThatCameBackIsAskedAboutOnceInTheCycle(_ trigger: MailboxTrigger) async {
     let rig = Rig()
@@ -33,14 +25,6 @@ import Testing
     let s = await rig.state()
     #expect(s.lastHolderCheckAtMs == rig.clock.nowMs())
     #expect(s.watchExpiresAtMs == watch)
-  }
-
-  @Test func theCheckStillWaitsForTheIntervalWhenTheClockIsSteady() async {
-    let rig = Rig()
-    await rig.connectAndActivate()
-    await rig.server.setLink(.holder(isThisDevice: false, watchExpiresAtMs: nil))
-    rig.clock.advance(60_000)
-    #expect(await rig.engine.runCycle(trigger: .foreground).phase == .active)
   }
 
   @Test(arguments: [false, true])

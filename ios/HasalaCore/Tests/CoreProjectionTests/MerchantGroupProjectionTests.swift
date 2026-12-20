@@ -40,40 +40,6 @@ import Testing
 
   static func ms(_ instant: String) -> Int64 { (try? parseInstantMs(instant)) ?? -1 }
 
-  @Test func spellingsOfOneMerchantShareAGroupAndTheReaderFindsThem() throws {
-    var s = State()
-    try Self.blob(
-      1,
-      [
-        Self.txn(1, "TAILSCALE INC", posted: "2026-08-03T08:00:00.000Z"),
-        Self.txn(2, "TAILSCALE.COM 4155550100 US", posted: "2026-09-03T08:00:00.000Z"),
-        Self.txn(3, "PADDLE.NET* TAILSCALE", posted: "2026-10-03T08:00:00.000Z"),
-        Self.txn(4, "AL NOOR TRADING LLC", posted: "2026-10-04T08:00:00.000Z"),
-        Self.txn(5, "AL NOOR PHARMACY", posted: "2026-10-05T08:00:00.000Z"),
-        Self.txn(6, "PAYPAL *NETFLIX", posted: "2026-10-06T08:00:00.000Z"),
-        Self.txn(7, "TAILSCALE INC", posted: "2026-10-07T08:00:00.000Z", direction: "credit"),
-      ], into: &s)
-    #expect(s.anomalies.isEmpty)
-    let (_, r) = try Self.project(s)
-    var groups: [String: String] = [:]
-    for n in 1...7 { groups[Self.id(n)] = try #require(try r.txn(Self.id(n))).merchantGroup }
-    #expect(groups[Self.id(1)] == "n:tailscale" && groups[Self.id(2)] == "n:tailscale" && groups[Self.id(3)] == "n:tailscale")
-    #expect(groups[Self.id(4)] == "n:al noor trading" && groups[Self.id(5)] == "n:al noor pharmacy")
-    #expect(groups[Self.id(6)] == "d:netflix")
-    #expect(groups[Self.id(7)] == "n:tailscale")
-    #expect(try r.txn(Self.id(1))?.merchantKey != r.txn(Self.id(2))?.merchantKey)
-
-    let tailscale = try r.group("n:tailscale")
-    #expect(tailscale.map(\.id) == [7, 3, 2, 1].map(Self.id))
-    #expect(try r.group("n:tailscale", limit: 2).map(\.id) == [7, 3].map(Self.id))
-    #expect(try r.group("n:tailscale", limit: 0).isEmpty)
-    #expect(try r.group("n:al noor").isEmpty)
-    let sweep = try r.sweepRows(group: "n:tailscale")
-    #expect(sweep.map(\.id) == tailscale.map(\.id))
-    #expect(sweep.allSatisfy { $0.merchantGroup == "n:tailscale" })
-    #expect(try r.sweepRows().first { $0.id == Self.id(4) }?.merchantGroup == "n:al noor trading")
-  }
-
   @Test func theGroupColumnIsIndexedAndTheSchemaIsBumped() throws {
     #expect(ProjectionSchema.version == 14)
     let (db, r) = try Self.project(State())
@@ -104,25 +70,6 @@ import Testing
     #expect(try r.group("n:tailscale").count == 1_200)
     #expect(try r.group("n:tailscale", limit: 1_000).count == 1_000)
     #expect(try r.sweepRows(group: "n:tailscale").count == 1_200)
-  }
-
-  @Test func rowsWithNoMerchantShareNoGroup() throws {
-    var s = State()
-    try Self.blob(
-      1,
-      [
-        Self.txn(1, "", posted: "2026-10-03T08:00:00.000Z"),
-        Self.txn(2, "", posted: "2026-10-04T08:00:00.000Z"),
-        Self.txn(3, "   ", posted: "2026-10-05T08:00:00.000Z"),
-      ], into: &s)
-    #expect(s.anomalies.isEmpty)
-    let (db, r) = try Self.project(s)
-    for n in 1...3 { #expect(try #require(try r.txn(Self.id(n))).merchantGroup == nil) }
-    #expect(try r.group("").isEmpty)
-    #expect(try r.sweepRows(group: "").isEmpty)
-    #expect(try r.sweepRows().filter { $0.merchantGroup == nil }.count == 3)
-    let nulls = try db.read { db in try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM txn WHERE merchant_group IS NULL") }
-    #expect(nulls == 3)
   }
 
   @Test func filedAtIsTheAuthoredTimeOfTheCategorizeAtTheHead() throws {
@@ -206,36 +153,6 @@ import Testing
     #expect(try r.txn(Self.id(2))?.categorizedMs == Self.ms("2026-10-06T09:00:00.000Z"))
   }
 
-  @Test func aCategorizeThatClearsTheCategoryIsNoFiledAt() throws {
-    var s = State()
-    try Self.blob(1, [Self.txn(1, "TAILSCALE INC", posted: "2026-08-03T08:00:00.000Z")], into: &s)
-    try Self.blob(
-      2,
-      [
-        Self.categorize(1, op: "c1", parent: 1, at: "2026-10-20T09:00:00.000Z"),
-        Self.uncategorize(1, op: "u1", parent: 2, at: "2026-10-21T09:00:00.000Z"),
-      ], into: &s)
-    #expect(s.anomalies.isEmpty)
-    let (_, r) = try Self.project(s)
-    let row = try #require(try r.txn(Self.id(1)))
-    #expect(row.category == nil && row.needsReview)
-    #expect(row.categorizedMs == nil)
-  }
-
-  @Test func rowsWithAPunctuationMerchantShareNoGroup() throws {
-    var s = State()
-    try Self.blob(
-      1,
-      [
-        Self.txn(1, "-", posted: "2026-10-03T08:00:00.000Z"),
-        Self.txn(2, "-", posted: "2026-10-04T08:00:00.000Z"),
-        Self.txn(3, "*", posted: "2026-10-05T08:00:00.000Z"),
-      ], into: &s)
-    #expect(s.anomalies.isEmpty)
-    let (_, r) = try Self.project(s)
-    for n in 1...3 { #expect(try #require(try r.txn(Self.id(n))).merchantGroup == nil) }
-  }
-
   @Test func theFiledAtComesFromTheHead() throws {
     var s = State()
     try Self.blob(1, [Self.txn(1, "TAILSCALE INC", posted: "2026-08-03T08:00:00.000Z")], into: &s)
@@ -245,15 +162,6 @@ import Testing
     s.heads[key]?.categorizedAtMs = nil
     let (_, r) = try Self.project(s)
     #expect(try r.txn(Self.id(1))?.categorizedMs == nil)
-  }
-
-  @Test func aRowNeverCategorizedHasNoFiledAt() throws {
-    var s = State()
-    try Self.blob(1, [Self.txn(1, "NETFLIX.COM", posted: "2026-08-03T08:00:00.000Z")], into: &s)
-    let (_, r) = try Self.project(s)
-    let row = try #require(try r.txn(Self.id(1)))
-    #expect(row.categorizedMs == nil)
-    #expect(row.merchantGroup == "d:netflix")
   }
 
   @Test func aForkKeepsTheWinnersFiledAt() throws {

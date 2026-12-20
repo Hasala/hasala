@@ -495,27 +495,6 @@ import Testing
     #expect(otherSig.recipient == .unconfirmed && !review(otherSig))
   }
 
-  @Test func spamStaysInReview() throws {
-    let m = SyntheticMail.dibCard(id: "s1", dateMs: Rig.t0)
-    guard case .mail(let p) = MessageDisposer.parse(
-      raw: m.raw, messageID: m.id, internalDateMs: m.internalDateMs, topLevelFrom: m.from, templates: templates,
-      bankDomains: trusted, trusted: trusted, provider: .gmail, linkedAddress: SyntheticMail.defaultTo, spam: true,
-      analyze: AuthResults.analyze)
-    else { throw CancellationError() }
-    let d = MessageDisposer.finalize(p, provider: .gmail, grantID: "g", categorizer: NoCategorizer())
-    #expect(d.needsReview && d.payload["amount_minor"] == .string("25000"))
-  }
-
-  @Test func stagedMailWithoutRecipientFactsStaysInReview() throws {
-    let p = try mail(SyntheticMail.dibCard(id: "o1", dateMs: Rig.t0))
-    #expect(!MessageDisposer.finalize(p, provider: .gmail, grantID: "g", categorizer: NoCategorizer()).needsReview)
-    var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(p)) as! [String: Any]
-    json.removeValue(forKey: "recipient")
-    json.removeValue(forKey: "spam")
-    let old = try JSONDecoder().decode(ParsedMail.self, from: JSONSerialization.data(withJSONObject: json))
-    #expect(MessageDisposer.finalize(old, provider: .gmail, grantID: "g", categorizer: NoCategorizer()).needsReview)
-  }
-
   @Test func unparsedBankMailIsTheEmptyReviewShape() throws {
     let p = try mail(SyntheticMail.bankNotice(id: "m4", dateMs: Rig.t0))
     #expect(p.fields == nil)

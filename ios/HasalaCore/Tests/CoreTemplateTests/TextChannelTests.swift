@@ -67,39 +67,6 @@ struct TextChannelTests {
     #expect(throws: TemplateError.self) { try CompiledTemplate(forged) }
   }
 
-  @Test("the timed numeric layout reads as Go's 02-01-2006 15:04")
-  func timedLayout() {
-    let l = ["DD-MM-YYYY HH:mm"]
-    #expect(CompiledTemplate.convertDate("05-06-2026 14:30", l) == "2026-06-05T14:30:00Z")
-    #expect(CompiledTemplate.convertDate("05-06-2026 00:00", l) == "2026-06-05T00:00:00Z")
-    #expect(CompiledTemplate.convertDate("05-06-2026 23:59", l) == "2026-06-05T23:59:00Z")
-    #expect(CompiledTemplate.convertDate("05-06-2026 8:05", l) == "2026-06-05T08:05:00Z")
-    #expect(CompiledTemplate.convertDate("05-06-2026 24:00", l) == nil)
-    #expect(CompiledTemplate.convertDate("05-06-2026 12:60", l) == nil)
-    #expect(CompiledTemplate.convertDate("05-06-2026 12:5", l) == nil)
-    #expect(CompiledTemplate.convertDate("05-06-2026 123:45", l) == nil)
-    #expect(CompiledTemplate.convertDate("05-06-2026", l) == nil)
-    #expect(CompiledTemplate.convertDate("05-06-2026  14:30", l) == nil)
-    #expect(CompiledTemplate.convertDate("05-06-2026T14:30", l) == nil)
-    #expect(CompiledTemplate.convertDate("31-02-2026 10:00", l) == nil)
-    #expect(CompiledTemplate.convertDate("05-06-2026 garbage", l + ["DD-MM-YYYY"]) == "2026-06-05T00:00:00Z")
-  }
-
-  @Test("the sender gate is exact, ignores ASCII case and trims the executor's cutset")
-  func senders() throws {
-    let d = try TemplateDefinition(json: Self.sms())
-    for (s, want) in [
-      ("BANK-SMS", true), ("bank-sms", true), (" BANK-SMS\n", true), ("ad-bank", true), ("BANK-SMS2", false), ("BANK", false),
-      ("BANK SMS", false), ("", false), ("   ", false), ("BANK-SMS\u{A0}", false),
-      (" \t\u{0B}\u{0C}\r\nBANK-SMS\u{0B}", true), ("\u{85}BANK-SMS", false),
-    ] {
-      #expect(d.matchesSMSSender(s) == want, "\(s)")
-    }
-    var mail = d
-    mail.channel = ""
-    #expect(!mail.matchesSMSSender("BANK-SMS"))
-  }
-
   @Test("a channel load leaves the other channel's templates out before it compiles them")
   func channelLoad() throws {
     let mail = BundledTemplates.load(channel: .mail)

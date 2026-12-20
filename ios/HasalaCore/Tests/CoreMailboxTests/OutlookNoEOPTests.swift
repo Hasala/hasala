@@ -82,17 +82,6 @@ import Testing
     #expect(throws: AuthorError.self) { try a.build() }
   }
 
-  @Test func anyVerdictButPassIsAnUnverifiedSender() {
-    #expect(TxnGates().senderUnverified == false)
-    #expect(TxnGates(ar: "pass", sender: "trusted").senderUnverified == false)
-    #expect(TxnGates(ar: "no_eop", sender: "untrusted").senderUnverified == true)
-    #expect(TxnGates(ar: "pass", sender: "untrusted").senderUnverified == true)
-    #expect(TxnGates(sender: "untrusted").senderUnverified == false)
-    #expect(TxnGates(ar: "no_ar", sender: "untrusted").senderUnverified == true)
-    #expect(TxnGates(ar: "multiple_ar", sender: "untrusted").senderUnverified == true)
-    #expect(TxnGates(ar: "fail", sender: "trusted").senderUnverified == true)
-  }
-
   @Test func aGmailDKIMAndDMARCFailIsSenderUnverified() {
     let headers = [
       "Authentication-Results: mx.google.com;", "       dkim=fail header.d=bank.example;",

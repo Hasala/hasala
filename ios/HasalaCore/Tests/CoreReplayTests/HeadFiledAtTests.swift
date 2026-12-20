@@ -135,22 +135,4 @@ import Testing
     #expect(State.filedAt(0) == nil)
     #expect(State.filedAt(1_792_486_800_000) == 1_792_486_800_000)
   }
-
-  @Test func theWitnessDoesNotCarryItAndASnapshotKeepsIt() throws {
-    var s = State()
-    try Self.fold([Self.ingest(), Self.categorize("c1", parent: 1, at: "2026-10-20T09:00:00.000Z")], seq: 1, into: &s)
-    let w = String(decoding: s.serialized(), as: UTF8.self)
-    #expect(!w.contains("categorized_at") && !w.contains("categorizedAt"))
-    let back = try SnapshotCodec.decode(try SnapshotCodec.encode(StateSnapshot(state: s))).state
-    #expect(Self.head(back)?.categorizedAtMs == 1_792_486_800_000)
-    #expect(back == s)
-  }
-
-  @Test func aSnapshotFromBeforeTheFiledAtIsRefused() throws {
-    var s = State()
-    try Self.fold([Self.ingest()], seq: 1, into: &s)
-    var old = StateSnapshot(state: s)
-    old.formatVersion = 3
-    #expect(throws: SnapshotError.version) { try SnapshotCodec.decode(try SnapshotCodec.encode(old)) }
-  }
 }

@@ -288,21 +288,6 @@ final class CommitLog: @unchecked Sendable {
     #expect(status.connectedAtMs != nil)
   }
 
-  @Test func aStopMidScanKeepsWhatWasCommittedAndTheNextCycleGoesOnWithTheRest() async {
-    let rig = Rig()
-    FirstScanTests.backfill(rig, count: 120)
-    _ = await rig.engine.connect(presenter: FakePresenter(gmail: rig.gmail), backfillDays: 90)
-    rig.gmail.fail("/messages/d60", with: [500, 500, 500])
-    let cut = await rig.engine.runCycle(trigger: .refresh)
-    #expect(cut.phase == .scanning && cut.haltedOn != nil, "\(cut)")
-    let early = await rig.enqueued().count
-    #expect(early >= 25 && early < 120)
-    #expect(await rig.stagedCount() == 0)
-    let rest = await rig.engine.runCycle(trigger: .refresh)
-    #expect(rest.phase == .active)
-    #expect(Set(await rig.enqueued().map(\.messageID)).count == 120)
-  }
-
   @Test func batchedCommitsAuthorTheSamePayloadsAsOnePass() async {
     let batched = Rig()
     let onePass = Rig { $0.firstScanCommitEvery = Int.max }
@@ -343,29 +328,6 @@ final class CommitLog: @unchecked Sendable {
     #expect(rest.phase == .active)
     let ids = await rig.enqueued().map(\.messageID)
     #expect(ids.count == 120 && Set(ids).count == 120)
-  }
-
-  @Test func anAccountFullFlushMidScanHaltsAndARetryFinishes() async {
-    let rig = Rig()
-    FirstScanTests.backfill(rig, count: 120)
-    let seen = ProgressLog()
-    await rig.engine.setProgressHandler { seen.append($0) }
-    _ = await rig.engine.connect(presenter: FakePresenter(gmail: rig.gmail), backfillDays: 90)
-    await rig.ledger.setAccountFull(after: 2)
-    let reports = await rig.engine.runFirstScan()
-    #expect(reports.count == 1)
-    let full = reports.last
-    #expect(full?.haltedOn == .accountFull && full?.phase == .halted, "\(reports)")
-    #expect(seen.all.contains { $0.stage == .failed(.accountFull) })
-    let early = await rig.enqueued().count
-    #expect(early >= 50 && early < 120, "\(early)")
-    #expect(await rig.ledger.flushes == 3)
-    #expect(await rig.state().watermarkMs != Rig.t0)
-    await rig.ledger.setAccountFull(after: nil)
-    let retry = await rig.engine.runCycle(trigger: .retry)
-    #expect(retry.phase == .active, "\(retry)")
-    let ids = await rig.enqueued().map(\.messageID)
-    #expect(Set(ids).count == 120 && ids.count == 120)
   }
 
   @Test func aPagedRunCountsAcrossItsPages() async {

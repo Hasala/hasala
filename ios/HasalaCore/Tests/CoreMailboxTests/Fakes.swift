@@ -37,14 +37,12 @@ actor FakeLedger: MailboxLedger {
   var syncFails = false
   var flushes = 0
   var flushResult: FlushOutcome = .flushed
-  var accountFullAfter: Int?
   var authoredTrust: [(String, Bool)] = []
 
   func setTrust(_ t: [String: Bool]) { trust = t }
   func setProjected(_ p: Set<String>) { projected = p }
   func setIngested(_ i: Set<String>) { ingested = i }
   func setFlush(_ r: FlushOutcome) { flushResult = r }
-  func setAccountFull(after flushes: Int?) { accountFullAfter = flushes }
   func setSyncFails(_ v: Bool) { syncFails = v }
   var texts: TextOverlap?
   var textsOnPull: TextOverlap?
@@ -98,7 +96,6 @@ actor FakeLedger: MailboxLedger {
   }
   func flush() async -> FlushOutcome {
     flushes += 1
-    if let n = accountFullAfter, flushes > n { return .accountFull }
     return flushResult
   }
 }

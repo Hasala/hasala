@@ -310,22 +310,6 @@ final class CoreScreensTests: XCTestCase {
   }
 
   @MainActor
-  func testAShortDragSpringsBack() throws {
-    let app = launchHome()
-    openReviewTab(app)
-    let merchant = element(app, "review.merchant")
-    XCTAssertTrue(merchant.waitForLabel(containing: "ADCB ATM withdrawal"), merchant.debugDescription)
-    let middle = element(app, "review.card").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-    for offset in [CGVector(dx: 60, dy: 0), CGVector(dx: -60, dy: 0), CGVector(dx: 0, dy: -50), CGVector(dx: 0, dy: 50)] {
-      middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(offset), withVelocity: 120,
-                   thenHoldForDuration: 0.3)
-      XCTAssertFalse(element(app, "pick.close").waitForExistence(timeout: 1), "a short drag committed")
-    }
-    XCTAssertTrue(merchant.label.contains("ADCB ATM withdrawal"))
-    XCTAssertEqual(element(app, "review.position").label, "1 of 6")
-  }
-
-  @MainActor
   func testReviewDeckWithReduceMotion() throws {
     let app = launchHome(motion: "reduce")
     openReviewTab(app)

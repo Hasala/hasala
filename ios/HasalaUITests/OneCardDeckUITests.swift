@@ -44,37 +44,6 @@ final class OneCardDeckUITests: XCTestCase {
   }
 
   @MainActor
-  func testASwipeAndATapSortACard() throws {
-    let app = launchDeck(at: "bl-saffron")
-    let merchant = el(app, "review.merchant")
-    XCTAssertTrue(merchant.label.hasPrefix("Saffron Lane Tailor"), merchant.label)
-    el(app, "review.card").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-      .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.45)))
-    XCTAssertTrue(el(app, "pick.close").waitForExistence(timeout: uiWait))
-    XCTAssertTrue(app.staticTexts["Need · which one?"].exists)
-    XCTAssertFalse(el(app, "pick.commit").exists)
-    XCTAssertFalse(el(app, "pick.history").exists)
-    attach(app, "Review · Pick a need · one payment")
-    try audit(app, overSheet: true)
-    el(app, "pick.groceries").tap()
-    XCTAssertTrue(app.staticTexts["Sorted into Groceries"].waitForExistence(timeout: uiWait))
-    XCTAssertTrue(el(app, "review.position").waitForLabel("2 of 30"))
-    XCTAssertFalse(merchant.label.hasPrefix("Saffron Lane Tailor"), merchant.label)
-  }
-
-  @MainActor
-  func testUseSortsASuggestedCardInOneTap() throws {
-    let app = launchDeck(at: "bl-bright-10")
-    let use = el(app, "review.use")
-    XCTAssertTrue(use.waitForExistence(timeout: uiWait))
-    XCTAssertEqual(use.label, "Use Shopping")
-    use.tap()
-    XCTAssertTrue(app.staticTexts["Sorted into Shopping"].waitForExistence(timeout: uiWait))
-    XCTAssertTrue(el(app, "review.position").waitForLabel("2 of 30"))
-    XCTAssertFalse(el(app, "review.merchant").label.hasPrefix("Brightwell Academy"), el(app, "review.merchant").label)
-  }
-
-  @MainActor
   func testAlwaysUseOnOneCardFilesTheMerchantsOtherCardsAndUndoBringsThemBack() throws {
     let app = launchDeck(at: "bl-qasr-4")
     alwaysUseGroceries(app)

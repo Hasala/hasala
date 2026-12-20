@@ -399,12 +399,15 @@ struct ReviewDeckView: View {
       .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.deckSpace)) } action: { targetFrames[key] = $0 }
   }
 
-  private func nearestTarget(to point: CGPoint, on edge: SwipeEdge) -> String? {
+  /// A short drag must put the card back, so until the drag is a full swipe a target counts
+  /// only with the finger on it; after that, being near is enough.
+  private func nearestTarget(to point: CGPoint, on edge: SwipeEdge, fullSwipe: Bool) -> String? {
     let prefix = Self.targetKey(edge, "")
+    let reach = fullSwipe ? Self.targetReach : 0
     return targetFrames
       .filter { $0.key.hasPrefix(prefix) }
       .map { (key: $0.key, away: Self.distance(point, $0.value)) }
-      .filter { $0.away <= Self.targetReach }
+      .filter { $0.away <= reach }
       .min { $0.away < $1.away }?.key
   }
 
@@ -655,7 +658,7 @@ struct ReviewDeckView: View {
           if past != nil { tap += 1 }
           crossed = past
         }
-        let near = dropEdge(card, drag).flatMap { nearestTarget(to: value.location, on: $0) }
+        let near = dropEdge(card, drag).flatMap { nearestTarget(to: value.location, on: $0, fullSwipe: past == $0) }
         if near != hot {
           if near != nil { tap += 1 }
           hot = near

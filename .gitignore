@@ -54,3 +54,8 @@ result-*
 
 # rapid saves failing cases here; replay them with -rapid.failfile
 server/**/testdata/rapid/
+
+# TLC writes these next to a spec when it finds an error
+spec/**/*_TTrace_*.tla
+spec/**/*_TTrace_*.bin
+spec/**/states/

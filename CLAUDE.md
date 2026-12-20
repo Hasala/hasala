@@ -20,6 +20,7 @@ bank messages is the one strict guard we keep everywhere.
 | `ios/` | Native SwiftUI app (`Hasala/`), widgets (`HasalaWidgets/`), client core package (`HasalaCore/`), and design system / read models / Maya mock (`HasalaKit/`). |
 | `server/` | Go server `hasalad` (`github.com/salehtl/hasala/server`) backed by PostgreSQL. Stores encrypted op logs and relays content-free push wakes. |
 | `server/oracle/` | Frozen `ledgerd` v1 Go reference module (not imported by `server/`, kept only for historical reference). |
+| `spec/` | TLA+ models checked by TLC. `spec/sync/` models phones syncing through the server (`scripts/test.sh tla`; see its README). |
 | `conformance/` | Shared Go/Swift test fixtures. Nine golden sets are owned by Swift tests (`HASALA_UPDATE_GOLDEN=1`; see `conformance/README.md`). |
 | `infra/qa/` | NixOS deployment module (`nixosModules.hasala`) for the host running `hasalad`, Postgres 17, Cloudflare Tunnel, and encrypted backups. Do not put real hostnames, addresses, or credentials here. |
 | `infra/assist/` | Stateless Cloudflare Worker (TypeScript/Bun) for opt-in Clef merchant category suggestions. Stores and logs nothing. |
@@ -70,6 +71,7 @@ scripts/test.sh ios        # template sync check + HasalaCore & HasalaKit swift 
 scripts/test.sh app        # full Xcode simulator HasalaTests & HasalaUITests
 scripts/test.sh assist     # Cloudflare assist worker tests + privacy fence
 scripts/test.sh web        # Astro unit tests + production build (CSP & JS-budget checks)
+scripts/test.sh tla        # TLC model check of the sync protocol (spec/sync)
 ```
 
 Or run tools directly while iterating:

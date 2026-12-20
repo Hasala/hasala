@@ -176,6 +176,7 @@
               pkgs.gitleaks
               pkgs.shellcheck
               pkgs.jq
+              pkgs.tlaplus # tlc: model checks spec/sync (scripts/test.sh tla)
             ]
             ++ lib.optionals pkgs.stdenv.hostPlatform.isDarwin [
               (xcodegenFor pkgs)

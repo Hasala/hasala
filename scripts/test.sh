@@ -2,21 +2,22 @@
 set -euo pipefail
 
 # Simple local test runner for Hasala.
-# Usage: scripts/test.sh [all | leaks | go | ios | app | assist | web]...
-# Default target is "all" (leaks, go, ios, assist, web).
+# Usage: scripts/test.sh [all | leaks | go | ios | app | assist | web | tla]...
+# Default target is "all" (leaks, go, ios, assist, web, tla).
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
 	sed -n '4,6p' "$0" | sed 's/^# \{0,1\}//'
 	echo "Targets:"
-	echo "  all     leaks, go, ios, assist, web (default)"
+	echo "  all     leaks, go, ios, assist, web, tla (default)"
 	echo "  leaks   Real-mail/private-fixture fence + gitleaks"
 	echo "  go      Go server tests (includes server privacy TestFence)"
 	echo "  ios     Swift tests for HasalaCore & HasalaKit (+ template sync check)"
 	echo "  app     Full Xcode simulator tests (HasalaTests & HasalaUITests)"
 	echo "  assist  Cloudflare assist worker tests (includes zero-log/storage fence)"
 	echo "  web     Astro website unit tests + build (CSP & JS-budget checks)"
+	echo "  tla     TLC model check of the sync protocol (spec/sync)"
 	exit 0
 fi
 
@@ -28,7 +29,7 @@ fi
 # Re-exec inside direnv if we are missing devShell tools and haven't entered yet.
 if [[ -z "${HASALA_TEST_IN_DEVSHELL:-}" ]] && command -v direnv >/dev/null 2>&1; then
 	need_devshell=0
-	for tool in go bun gitleaks initdb; do
+	for tool in go bun gitleaks initdb tlc; do
 		if ! command -v "$tool" >/dev/null 2>&1; then
 			need_devshell=1
 			break
@@ -134,6 +135,21 @@ run_web() {
 	)
 }
 
+run_tla() {
+	step "tla (sync protocol model, spec/sync)"
+	(
+		cd "$ROOT/spec"
+		meta="$(mktemp -d "${TMPDIR:-/tmp}/hasala-tlc.XXXXXX")"
+		trap 'rm -rf "$meta"' EXIT
+		out="$(tlc -deadlock -workers auto -config sync/Sync.cfg -metadir "$meta" sync/Sync.tla 2>&1)" || true
+		if ! grep -q "Model checking completed. No error has been found." <<<"$out"; then
+			echo "$out" | tail -60
+			exit 1
+		fi
+		grep -E "distinct states found, 0 states left" <<<"$out" | tail -1
+	)
+}
+
 for target in "${TARGETS[@]}"; do
 	case "$target" in
 	all)
@@ -142,6 +158,7 @@ for target in "${TARGETS[@]}"; do
 		run_ios
 		run_assist
 		run_web
+		run_tla
 		;;
 	leaks) run_leaks ;;
 	go) run_go ;;
@@ -149,8 +166,9 @@ for target in "${TARGETS[@]}"; do
 	app) run_app ;;
 	assist) run_assist ;;
 	web) run_web ;;
+	tla) run_tla ;;
 	*)
-		echo "test.sh: unknown target '$target' (try: all, leaks, go, ios, app, assist, web)" >&2
+		echo "test.sh: unknown target '$target' (try: all, leaks, go, ios, app, assist, web, tla)" >&2
 		exit 2
 		;;
 	esac

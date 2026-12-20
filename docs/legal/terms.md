@@ -1,7 +1,7 @@
 ---
 title: "Beta Terms of Use"
 description: "The terms for using the invite-only Hasala beta: what to expect, what we ask of you, and the limits of what we can promise."
-lastUpdated: 2026-12-10
+lastUpdated: 2026-12-20
 status: "final"
 plainWords: "Hasala is an experimental, invite-only beta. It's free while the beta runs. It changes often and can break, your data can be lost or reset, and we can change, pause or end the beta at any time, so don't rely on it as your only record of your money. It isn't financial advice, and we provide it as is. Keep your recovery phrase safe, use Hasala only for your own money, and don't try to break or misuse it. You can leave and delete your account at any time."
 ---
@@ -12,7 +12,7 @@ Hasala is an experimental beta. It is available by invite only, through Apple's 
 
 - Features change often, sometimes without notice.
 - Things can break, and your data can be lost or reset.
-- Don't rely on Hasala as your only record of your money. Your bank's statements are the record.
+- Don't rely on Hasala as your only record of your money. Your bank's and your broker's own statements are the record.
 
 Please use Hasala with that in mind. [The beta](#the-beta), below, says more.
 
@@ -43,9 +43,9 @@ Hasala is experimental and unfinished. During the beta:
 - each TestFlight build expires after a period set by Apple, and you'll need to install updates to keep using Hasala; and
 - we may change, pause or end the beta at any time. When we do, accounts and their data may be reset or deleted, for example before a change to how data is stored. Where we can, we'll tell you in the app or by email first, so that you can export your data.
 
-If you want a copy of your own, export your transactions from time to time, as a CSV file, from Profile › Settings › Export transactions. Your plan, rules and recurring items aren't included.
+If you want a copy of your own, export your transactions from time to time, as a CSV file, from Profile › Settings › Export transactions. Your plan, rules, recurring items and investments aren't included.
 
-Hasala is English only. It runs on iPhone, and reads bank alerts from a Gmail account or a personal Microsoft Outlook account (such as outlook.com, hotmail.com or live.com). At the time of writing, it supports alerts from Dubai Islamic Bank (DIB), Emirates NBD and Abu Dhabi Islamic Bank (ADIB).
+Hasala is English only. It runs on iPhone, and reads bank alerts from a Gmail account or a personal Microsoft Outlook account (such as outlook.com, hotmail.com or live.com). It can also read a report from an Interactive Brokers account, if you link one. At the time of writing, it supports alerts from Dubai Islamic Bank (DIB), Emirates NBD and Abu Dhabi Islamic Bank (ADIB).
 
 ### Help pages
 
@@ -61,12 +61,13 @@ We'd love your feedback. If you send us ideas or suggestions, you allow us to us
 
 ## Not financial advice
 
-Hasala helps you see and plan your own spending. It is not a bank, a payment service or a financial adviser.
+Hasala helps you see and plan your own spending, and see what your investments are worth. It is not a bank, a broker, a payment service or a financial adviser.
 
 - Nothing in Hasala is financial, investment, tax or legal advice.
 - Budgets, pace estimates and bill reminders are calculated automatically from your own data. Categories come from your rules, a built-in merchant list, your own earlier picks and, if you turn them on, Cloud suggestions (with Apple's on-device model when Cloudflare can't help). All of these, including any transaction that an Always use rule or Sort automatically files for you, can be wrong or incomplete.
-- Hasala does not move money, make payments, or connect to your bank account. It reads the alert emails your bank sends you.
-- Your bank's own statements are the record of your money. Don't rely on Hasala as your only record, and check important figures against your statements before you rely on them.
+- What Hasala shows for your investments comes from the values you type in and, if you link Interactive Brokers, from its report for the last business day. It can be out of date, incomplete or wrong: Hasala doesn't fetch market prices, and some positions, such as futures and CFDs, aren't counted.
+- Hasala does not move money, make payments, place trades, or connect to your bank account. It reads the alert emails or texts your bank sends you and, if you link Interactive Brokers, a read-only report that you switch on there.
+- Your bank's and your broker's own statements are the record of your money. Don't rely on Hasala as your only record, and check important figures against your statements before you rely on them.
 
 ## Your account
 
@@ -94,11 +95,15 @@ Tell us straight away at security@hasala.app if you think someone else has acces
 
 To bring in transactions, you can connect a Gmail or Outlook account that you own or are allowed to use, one at a time. Hasala reads it with read-only access on your iPhone. Connect only a mailbox you're entitled to give Hasala access to. You can disconnect it at any time.
 
+### Your brokerage account
+
+To bring in your investments, you can link an Interactive Brokers account that you own or are allowed to use, with a Flex Query ID and a token that you make there. Hasala uses them only on your iPhone, to read that report. Link only an account you're entitled to give Hasala access to. You can remove the link at any time; to cancel the token itself, delete it in Interactive Brokers' Client Portal.
+
 ## Acceptable use
 
 Please use Hasala only for its intended purpose: managing your own money. Don't:
 
-- connect a mailbox, or add data, that you don't have the right to use;
+- connect a mailbox or a brokerage account, or add data, that you don't have the right to use;
 - try to get into another person's account or data;
 - probe, scan or test the security of Hasala, except under our [Security](/security) policy;
 - overload, disrupt or interfere with the service, for example with automated requests;
@@ -154,14 +159,14 @@ To the extent the law allows:
 - we aren't responsible for losses caused by an email or alert from Hasala that was late or didn't arrive;
 - we aren't responsible for data that is lost, reset or deleted, including when we change, pause or end the beta;
 - we aren't responsible for losing access to your data if you lose your recovery phrase and every passkey and signed-in device;
-- we aren't responsible for problems caused by Google, Microsoft, Apple, Cloudflare, your bank, or your device; and
+- we aren't responsible for problems caused by Google, Microsoft, Apple, Cloudflare, Interactive Brokers, your bank, or your device; and
 - our total liability to you for any claim about the beta is limited to AED 100.
 
 Nothing in these terms limits liability that cannot be limited under UAE law, including liability for fraud, wilful misconduct or gross negligence.
 
 ### Your responsibility
 
-If you break these terms, for example by misusing someone else's mailbox, you are responsible for the harm that causes, to the extent the law allows.
+If you break these terms, for example by misusing someone else's mailbox or brokerage account, you are responsible for the harm that causes, to the extent the law allows.
 
 ## Governing law
 

@@ -33,21 +33,22 @@ The server is blind: it stores sealed op frames and relays content-free wakes.
 
 - **Phone (`ios/HasalaCore/Sources/HasalaCore/`):**
   1. `Mailbox/` reads Gmail (`GmailProvider`), Outlook (`OutlookProvider`), and bank texts (`Mailbox/Texts/`). `Mail/` verifies bank origin.
-  2. `Norm/`, `Template/`, and `Extract/` normalize MIME and extract transaction fields.
-  3. `Categorize/` and `Cloud/` pick a category.
-  4. `Domain/Author/` writes ops into `Store/` (`LedgerStore`) and `Outbox/`.
-  5. `Sync/` seals/uploads frames (`Wire/`, `Crypto/`) and pulls remote frames; `Replay/` and `Projection/` build read models for `HasalaKit/Sources/HasalaModels`.
+  2. `Brokers/` fetches and parses the Interactive Brokers Flex report (`FlexClient`, `FlexStatementParser`); the app's `Live/Brokers/` maps it to a `broker_statement` op. Manual holdings are `holding_set` and `holding_event` ops (`docs/decisions/investments.md`).
+  3. `Norm/`, `Template/`, and `Extract/` normalize MIME and extract transaction fields.
+  4. `Categorize/` and `Cloud/` pick a category.
+  5. `Domain/Author/` writes ops into `Store/` (`LedgerStore`) and `Outbox/`.
+  6. `Sync/` seals/uploads frames (`Wire/`, `Crypto/`) and pulls remote frames; `Replay/` and `Projection/` build read models for `HasalaKit/Sources/HasalaModels`.
 - **Server (`server/internal/`):** `api` (HTTP routes), `oplog` (sealed frames & hash chains), `gmailpush`/`outlookpush`/`pushv2` (content-free APNs wakes), `auth`/`authkeys`/`keyproto`/`accounts` (passkeys, recovery, accounts), `mail`/`mailq` (outbound mail), and `purgeledger` (restore ledger).
 
 ## Privacy & Leak Prevention (Non-Negotiable)
 
 Because this repo is public:
 
-- **Never commit secrets or real bank data:** No real bank emails (`.eml`), SMS alerts, account/card numbers (even masked), real names, amounts, dates, or credentials. Always use synthetic fixtures. Real bank fixtures live in the private repo `salehtl/hasala-fixtures` (opt-in via `HASALA_PRIVATE_FIXTURES` + `private-fixtures.lock`).
+- **Never commit secrets or real bank data:** No real bank emails (`.eml`), SMS alerts, broker reports, account/card numbers (even masked), real names, amounts, dates, tokens or credentials. Always use synthetic fixtures. Real bank fixtures live in the private repo `salehtl/hasala-fixtures` (opt-in via `HASALA_PRIVATE_FIXTURES` + `private-fixtures.lock`).
 - **Do not widen `.gitleaks.toml`** to let real secrets through.
-- **Leak guard runs on every push:** `.githooks/pre-push` runs `scripts/check-leaks.sh` (real-mail/private-fixture fence + `gitleaks`, ~1s). `.github/workflows/secrets.yml` runs the same check on GitHub as a passive backup. Do not bypass the hook with `git push --no-verify`.
+- **Leak guard runs on every push:** `.githooks/pre-push` runs `scripts/check-leaks.sh` (real-mail/private-fixture fence, a broker fence for Interactive Brokers account IDs and Flex tokens, and `gitleaks`, ~1s). `.github/workflows/secrets.yml` runs the same check on GitHub as a passive backup. Do not bypass the hook with `git push --no-verify`.
 - **Keep privacy fences passing:**
-  - `server/cmd/hasalad/fence_test.go` verifies `hasalad` cannot contact Gmail, Graph, or mail OAuth endpoints.
+  - `server/cmd/hasalad/fence_test.go` verifies `hasalad` cannot contact Gmail, Graph, mail OAuth endpoints, or Interactive Brokers (`interactivebrokers.com`).
   - `infra/assist` fence test verifies the worker has no storage bindings, no `console.` logging, and no AI Gateway.
   - On `web/`, never allow Cloudflare Web Analytics on token/code pages (`/i`, `/i/*`, `/freeze`, `/waitlist/*`).
 
@@ -90,12 +91,13 @@ Or run tools directly while iterating:
 
 ## Core Invariants (Do Not Break)
 
-- **Server is blind:** The phone encrypts ops before upload; `hasalad` never reads plaintext transactions, amounts, merchants, or emails.
+- **Server is blind:** The phone encrypts ops before upload; `hasalad` never reads plaintext transactions, amounts, merchants, holdings, or emails, and never contacts Interactive Brokers.
 - **Append-only op log:** `hasalad` validates only framing, position, and hash chain. Op-authoring code carries the highest risk — keep backwards compatibility with existing ops and `HASALA_MIN_IOS_BUILD` / `OpVersionCeiling` (`docs/decisions/op-version-ceiling.md`).
-- **Money is integer minor units (fils):** Never use floats for money.
+- **Money is integer minor units (fils):** Never use floats for money. Investment units and prices are integer millionths (`*_micro`, products in `Int128`), never floats either.
 - **Push notifications are content-free:** APNs wakes carry no transaction or message data.
 - **Never drop data silently:** Bank mail or SMS that cannot be confidently parsed/verified goes to the Review queue.
 - **Device-only mail & SMS:** Gmail, Outlook (personal Microsoft Graph), and Shortcuts bank texts stay on the phone. Raw emails/texts never go into the op log.
+- **Device-only broker reports:** The phone fetches the Interactive Brokers Flex report itself (`Brokers/`: one fixed host, no redirects). The Flex token and query ID live only in this iPhone's Keychain, never sync, and go only to Interactive Brokers. The report, the account ID and the holder's name never go into the op log, a log line or a fixture.
 - **Categorization order:** User rules → UAE merchant dictionary → user's last pick → opt-in Clef via `infra/assist` (sends only one merchant string + built-in category names, nothing else) → Apple Foundation Models (Latin script) → Review queue.
 - **Two Postgres roles:** `hasala_migrate` owns schema migrations; `hasala_runtime` runs the server.
 - **Restore ledger:** Account deletions, freezes, suspensions, and key/auth changes that a backup restore must not undo are appended to `purgeledger` (`docs/runbooks/restore.md`).

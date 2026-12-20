@@ -21,6 +21,7 @@ final class ProfileViewModel: ProfileModel {
   @ObservationIgnored private var rulesMemo = Memo<Int, [RuleRowModel]>()
   @ObservationIgnored private var planMemo = Memo<[AnyHashable], PlanSnapshot>()
   @ObservationIgnored private var exportMemo = Memo<Int, [ExportRow]>()
+  @ObservationIgnored private var investmentsMemo = Memo<[AnyHashable], MoneyPhrase>()
 
   init(app: AppModel) { self.app = app }
 
@@ -41,6 +42,20 @@ final class ProfileViewModel: ProfileModel {
     }
     guard rta.minor > 0 else { return MoneyPhrase(stringLiteral: "\(plan.month.name) budgets") }
     return MoneyPhrase([.amount(rta, hidden: 3), .text(" ready to assign")])
+  }
+
+  /// "8 holdings and cash · worth 189,405", or "None yet" with nothing held.
+  var investmentsLine: MoneyPhrase {
+    investmentsMemo.value(for: [app.store.revision, app.store.now.date]) {
+      Self.investmentsLine(InvestmentsEngine.snapshot(app.store.state, now: app.store.now))
+    }
+  }
+
+  static func investmentsLine(_ snapshot: InvestmentsSnapshot) -> MoneyPhrase {
+    guard !snapshot.groups.isEmpty else { return "None yet" }
+    let count = snapshot.countLine.prefix(1).uppercased() + snapshot.countLine.dropFirst()
+    return MoneyPhrase([.text("\(count) · worth "), .amount(snapshot.total.worth, .rounded, hidden: 4)]
+      + (snapshot.mark?.caption.map { [.text(" · \($0)")] } ?? []))
   }
 
   var exportRows: [ExportRow] {

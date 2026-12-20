@@ -151,6 +151,9 @@ extension State {
     case .cardLinked: try applyCardLinked(e)
     case .accountCheckin: try applyAccountCheckin(e)
     case .mailboxRetired: try applyMailboxRetired(e)
+    case .holdingSet: try applyHoldingSet(e)
+    case .holdingEvent: try applyHoldingEvent(e)
+    case .brokerStatement: try applyBrokerStatement(e)
     case .txnIngested, .txnSuperseded, .txnCategorized, .txnSplit, .txnEdited, .txnDuplicateDisposition,
       .ruleAdded, .projectDefined, .goalDefined, .billSet, .txnCopyResolved:
       try applyCausal(e)

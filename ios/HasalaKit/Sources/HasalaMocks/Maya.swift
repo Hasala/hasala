@@ -104,6 +104,10 @@ public enum Scenario: String, Sendable, CaseIterable {
         s.txns[i].mailboxMessageID = "sample-\(n)"
       }
     }
+    // Investments are in the main scenario only, so every other scenario keeps the Home it had.
+    if self == .maya {
+      MayaInvestments.apply(to: &s)
+    }
     return s
   }
 }

@@ -415,7 +415,7 @@ struct SnapshotTests {
   @Test("the canary folds with only its intended notices")
   func canary() {
     let s = FoldCanary.state()
-    #expect(s.cursors.hot == 76)
+    #expect(s.cursors.hot == 106)
     let stipend = s.plan.incomeSources["5b0f6c1e-4f8e-4a53-9a3e-2f6b8d1c7e11"]
     #expect(stipend?.paydayLastWorkingDay == true && stipend?.amountMinor == 450_000 && stipend?.payday == 30)
     #expect(s.plan.incomeSources["5b0f6c1e-4f8e-4a53-9a3e-2f6b8d1c7e10"]?.paydayLastWorkingDay == false)
@@ -437,8 +437,10 @@ struct SnapshotTests {
     #expect(
       s.anomalies.map(\.kind) == [
         "duplicate_ingest", "invalid_payload", "edit_of_retired", "possible_duplicate", "possible_duplicate", "possible_duplicate",
-        "possible_duplicate", "possible_duplicate", "possible_duplicate",
+        "possible_duplicate", "possible_duplicate", "possible_duplicate", "unknown_entity", "invalid_payload", "invalid_payload",
+        "invalid_payload", "invalid_payload", "invalid_payload", "invalid_payload", "invalid_payload", "invalid_payload",
       ])
+    #expect(s.anomalies.suffix(9).map(\.atSeq) == [88, 89, 98, 99, 100, 101, 102, 103, 106])
     #expect(s.txns["01JC0000000000000000000091"]?.retiredBy == "canary-v4-63" && s.txns["01JC0000000000000000000093"]?.mergedInto == "01JC0000000000000000000095")
     #expect(s.txns["01JC0000000000000000000092"]?.possibleDuplicateOf == nil)
     #expect(s.txns["01JC0000000000000000000094"]?.possibleDuplicateOf == "01JC0000000000000000000095")
@@ -466,6 +468,72 @@ struct SnapshotTests {
     #expect(s.plan.cells["transport"]?["2026-11"]?.latestSet == 30000 && s.plan.cells["transport"]?["2026-11"]?.movesSinceSet == 0)
     #expect(s.plan.cells["transport"]?["2026-11"]?.movesAll == 0 && s.plan.moves["canary-v4-57"]?.undone == true)
     #expect(FoldCanary.foldPrint.utf8.count == 32)
+  }
+
+  @Test("the canary folds the three investment kinds: last write, a void, the refusals, and one statement a connection")
+  func canaryInvestments() {
+    let s = FoldCanary.state()
+    #expect(Array(s.holdings.keys) == ["hd_qamar", "hd_listed", "hd_family"])
+    let safe = s.holdings["hd_qamar"]
+    #expect(safe?.kind == "startup" && safe?.instrument == "safe" && safe?.currency == "USD" && safe?.active == true)
+    #expect(safe?.capMinor == 800_000_000 && safe?.discountBp == 2000 && safe?.firstSeq == 77)
+    #expect(safe?.symbol == nil && safe?.market == nil && safe?.place == nil && safe?.note == nil)
+    // The second holding_set for hd_listed replaces the first, key for key, and keeps its place in the order.
+    let listed = s.holdings["hd_listed"]
+    #expect(listed?.name == "Example Holdings PJSC" && listed?.active == false && listed?.firstSeq == 80)
+    #expect(listed?.symbol == "EXMPL" && listed?.market == "DFM" && listed?.place == nil && listed?.note == nil)
+
+    #expect(Array(s.holdingEvents.keys) == ["he_1", "he_2", "he_3", "he_4", "he_5", "he_6", "he_7", "he_8", "he_10"])
+    #expect(s.holdingEvents.values.map(\.kind) == ["buy", "mark", "buy", "mark", "sell", "convert", "payout", "writeoff", "buy"])
+    #expect(s.holdingEvents.values.map(\.firstSeq) == [78, 79, 81, 82, 83, 85, 86, 87, 105])
+    // An event's date may be as early as 1900-01-01 (seq 105); 1899-12-31 is refused (seq 106).
+    #expect(s.holdingEvents["he_10"]?.on == "1900-01-01" && s.holdingEvents["he_10"]?.holding == "hd_family")
+    #expect(s.holdingEvents["he_11"] == nil && s.holdings["hd_family"]?.kind == "private")
+    // he_1 came back under another holding at seq 89: refused, so it stays where it was.
+    #expect(s.holdingEvents["he_1"]?.holding == "hd_qamar" && s.holdingEvents["he_1"]?.amountMinor == 1_000_000)
+    #expect(s.holdingEvents["he_1"]?.unitsMicro == nil && s.holdingEvents["he_1"]?.on == "2025-03-14")
+    #expect(s.holdingEvents["he_2"]?.valueMinor == 1_000_000 && s.holdingEvents["he_2"]?.priceMicro == nil)
+    #expect(s.holdingEvents["he_2"]?.note == "Last round price")
+    #expect(s.holdingEvents["he_3"]?.unitsMicro == 1_200_000_000 && s.holdingEvents["he_3"]?.amountMinor == 1_224_000)
+    #expect(s.holdingEvents["he_4"]?.priceMicro == 13_450_000 && s.holdingEvents["he_4"]?.valueMinor == nil)
+    // The sale was voided by a second write of the same id, which keeps the seq it first had.
+    #expect(s.holdingEvents["he_5"]?.void == true && s.holdingEvents["he_5"]?.firstSeq == 83)
+    #expect(s.holdingEvents["he_6"]?.unitsMicro == 5_000_000_000 && s.holdingEvents["he_6"]?.priceMicro == 2_000_000)
+    #expect(s.holdingEvents["he_7"]?.amountMinor == 1_500_000 && s.holdingEvents["he_8"]?.amountMinor == nil)
+    #expect(s.holdingEvents["he_9"] == nil)
+
+    // bc_4 (a repeated key, a repeated currency, a space at the end of a key, of a symbol, of a
+    // market) and bc_5 (a removal with a cash row) were refused at seqs 98 to 103.
+    #expect(Array(s.brokerStatements.keys) == ["bc_1", "bc_2", "bc_3"])
+    // The older statement arrived later, at seq 92, and did not replace the newer one.
+    let kept = s.brokerStatements["bc_1"]
+    #expect(kept?.id == "bs_2" && kept?.asOf == "2026-10-09" && kept?.atSeq == 91 && kept?.removed == false)
+    #expect(kept?.broker == "ibkr" && kept?.label == "Interactive Brokers" && kept?.base == "USD")
+    #expect(kept?.positions.map(\.key) == ["100001", "SMPL B."] && kept?.positions.map(\.symbol) == ["EXMPL", "SMPL B"])
+    #expect(kept?.positions.map(\.market) == ["NASDAQ", nil] && kept?.positions.map(\.asset) == ["stock", "fund"])
+    #expect(kept?.positions.map(\.unitsMicro) == [45_000_000, -9_000_000])
+    #expect(kept?.positions.map(\.priceMicro) == [168_000_000, 604_000_000] && kept?.positions.map(\.costMinor) == [544_500, -493_200])
+    #expect(kept?.cash == [BrokerCash(currency: "AED", amountMinor: 108_664), BrokerCash(currency: "USD", amountMinor: -2500)])
+    // A removal is final: the statement dated a day later (seq 95) is ignored, with no notice.
+    let gone = s.brokerStatements["bc_2"]
+    #expect(gone?.id == "bs_4" && gone?.removed == true && gone?.atSeq == 94 && gone?.asOf == "2026-10-09")
+    #expect(gone?.positions.isEmpty == true && gone?.cash.isEmpty == true)
+    // A removal replaces the kept statement whatever its as_of: bs_7 is dated 2026-10-01, bs_6 2026-10-09.
+    let older = s.brokerStatements["bc_3"]
+    #expect(older?.id == "bs_7" && older?.removed == true && older?.atSeq == 97 && older?.asOf == "2026-10-01")
+    #expect(older?.positions.isEmpty == true && older?.cash.isEmpty == true && older?.base == "AED")
+    // Each line the first build took and this one refuses is refused for its own rule.
+    let refused = s.anomalies.filter { $0.atSeq >= 98 }.map(\.detail)
+    #expect(
+      refused == [
+        "broker_statement canary-v4-107: positions[1].k repeats positions[0].k",
+        "broker_statement canary-v4-108: cash[1].c repeats cash[0].c",
+        #"broker_statement canary-v4-109: positions[0].k must be 1-40 bytes of printable ASCII with no space at either end, got "100002 ""#,
+        #"broker_statement canary-v4-110: positions[0].s must be 1-16 bytes with no forbidden scalar and no space at either end, got " SMPL""#,
+        #"broker_statement canary-v4-111: positions[0].m must be 1-16 bytes of A-Z, 0-9, dot, hyphen and space, with no space at either end, got "NYSE ""#,
+        "broker_statement canary-v4-112: a removed statement carries no positions and no cash",
+        #"holding_event canary-v4-115: on must be a CivilDate from 1900-01-01 to 2099-12-31, got "1899-12-31""#,
+      ])
   }
 
   @Test("a new schema version changes the fold print, so an update refolds and reads set-aside rows again")

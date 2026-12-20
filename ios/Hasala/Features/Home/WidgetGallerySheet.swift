@@ -11,7 +11,8 @@ enum HomeGallery {
 extension HomeWidgetKind {
   var worksInRelease: Bool {
     switch self {
-    case .spentSoFar, .budgetPace, .categoryWatch, .nextBill, .netWorth, .comingUp, .project, .goal, .toReview, .today:
+    case .spentSoFar, .budgetPace, .categoryWatch, .nextBill, .netWorth, .investments, .comingUp, .project, .goal,
+      .toReview, .today:
       true
     }
   }

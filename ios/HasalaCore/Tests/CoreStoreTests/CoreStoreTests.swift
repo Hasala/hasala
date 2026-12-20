@@ -378,7 +378,7 @@ struct SecretTests {
     #expect(SecretItem.writerKey(userID: user, writerID: writer).account == "\(user.string):\(writer.string)")
     #expect(SecretItem.approvalKey(userID: user, writerID: writer).accessibility == .whenPasscodeSetThisDeviceOnly)
     #expect(SecretItem.writerKey(userID: user, writerID: writer).accessibility == .afterFirstUnlockThisDeviceOnly)
-    #expect(SecretItem.allServices.count == 10)
+    #expect(SecretItem.allServices.count == 12)
     #expect(SecretItem.readerWordKey.service == "app.hasala.reader-key")
     #expect(SecretItem.readerWordKey.accessibility == .afterFirstUnlockThisDeviceOnly)
     #expect(SecretItem.textKeySecret.service == "app.hasala.text-key")

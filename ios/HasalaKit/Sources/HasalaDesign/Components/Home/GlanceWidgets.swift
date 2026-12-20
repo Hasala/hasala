@@ -307,18 +307,21 @@ public struct ToReviewWidgetView: View {
 public struct WaitingWidgetView: View {
   let title: String
   let sentence: String
+  /// The envelope: most widgets wait for a bank alert. One that waits for something else says what.
+  let icon: HIcon
   @Environment(\.showsWidgetContainerBackground) private var showsBackground
 
-  public init(title: String, sentence: String = "Your first bank alert fills this in.") {
+  public init(title: String, sentence: String = "Your first bank alert fills this in.", icon: HIcon = .envelope) {
     self.title = title
     self.sentence = sentence
+    self.icon = icon
   }
 
   public var body: some View {
     VStack(alignment: .leading) {
       HStack(spacing: 8) {
         Circle().fill(HColor.white).frame(width: 34, height: 34)
-          .overlay { HIconView(.envelope, size: 18, color: HColor.iconSecondary, strokeWidth: 2) }
+          .overlay { HIconView(icon, size: 18, color: HColor.iconSecondary, strokeWidth: 2) }
           .accessibilityHidden(true)
         Text(title).hType(.footnote.weight(.semibold)).foregroundStyle(WidgetInk.secondary(showsBackground))
           .singleLineAtDefaultTextSize()

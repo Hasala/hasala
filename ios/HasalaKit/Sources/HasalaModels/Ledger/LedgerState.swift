@@ -851,6 +851,7 @@ public struct LedgerState: Sendable, Hashable, Codable {
   public var unreadMail: [UnreadMail]
   public var unreadTexts: [UnreadText]
   public var reading: ReadingState?
+  public var investments: InvestmentsState
 
   public init(
     categories: [Category], accounts: [Account], txns: [Txn], plan: PlanState, bills: [Bill] = [],
@@ -858,8 +859,10 @@ public struct LedgerState: Sendable, Hashable, Codable {
     profile: ProfileInfo, mailbox: MailboxHealth, prefs: DevicePrefs = DevicePrefs(),
     netWorth: NetWorthHistory = NetWorthHistory(), skippedReview: Set<TxnID> = [],
     rates: [CurrencyRate] = [CurrencyRate(currency: "USD", rateMicro: 3_672_500)],
-    unreadMail: [UnreadMail] = [], unreadTexts: [UnreadText] = [], reading: ReadingState? = nil
+    unreadMail: [UnreadMail] = [], unreadTexts: [UnreadText] = [], reading: ReadingState? = nil,
+    investments: InvestmentsState = .empty
   ) {
+    self.investments = investments
     self.reading = reading
     self.unreadMail = unreadMail
     self.unreadTexts = unreadTexts

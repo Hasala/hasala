@@ -127,6 +127,8 @@ struct HomeView: View {
         case .accounts: AccountsView(app: app)
         case .insights: InsightsView(app: app)
         case .sortedForYou: SortedForYouView(app: app)
+        case .investments: InvestmentsView(app: app)
+        case .holding(let id): HoldingDetailView(app: app, holding: id)
         }
       }
     }

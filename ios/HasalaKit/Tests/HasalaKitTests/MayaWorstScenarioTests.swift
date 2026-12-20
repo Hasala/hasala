@@ -24,7 +24,11 @@ struct MayaWorstScenarioTests {
   }
 
   @Test func existingScenariosAreUntouched() {
-    #expect(Scenario.maya.state == MayaHistory.state)
+    // The main scenario is Maya's history plus her investments, and nothing else.
+    var maya = MayaHistory.state
+    MayaInvestments.apply(to: &maya)
+    #expect(Scenario.maya.state == maya)
+    #expect(MayaHistory.state.investments == .empty)
     #expect(Scenario.fromLaunchArguments(["-HasalaScenario", "mayaWorst"]) == .mayaWorst)
     #expect(MockPerson.of(.maya) == .maya)
   }

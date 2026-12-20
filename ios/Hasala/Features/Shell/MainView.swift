@@ -115,6 +115,8 @@ struct MainView: View {
         AddTransactionHost(app: app, resolving: id)
       case .search:
         SearchView(app: app)
+      case .addInvestment, .editHolding, .updateHoldingValue, .holdingEvent, .connectBroker:
+        InvestmentSheetHost(app: app, route: route)
       }
     }
   }

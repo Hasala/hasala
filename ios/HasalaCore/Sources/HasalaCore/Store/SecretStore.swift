@@ -13,6 +13,12 @@ public enum SecretItem: Sendable, Hashable {
   case outlookClientState(userID: UserID)
   case textKeySecret
   case readerWordKey
+  /// What a broker connection needs to fetch its statements from Interactive Brokers: the Flex
+  /// Web Service token and the Flex query id. They stay in this device's Keychain and never go
+  /// into the op log. `connection` is the connection's id in the op log (`bc_…`), which says
+  /// nothing about the broker account.
+  case flexToken(connection: String)
+  case flexQuery(connection: String)
 
   public static func gmailRefresh(userID: UserID) -> SecretItem { .mailRefresh(provider: .gmail, userID: userID) }
 
@@ -28,6 +34,8 @@ public enum SecretItem: Sendable, Hashable {
     case .outlookClientState: "app.hasala.outlook.clientstate"
     case .textKeySecret: "app.hasala.text-key"
     case .readerWordKey: "app.hasala.reader-key"
+    case .flexToken: "app.hasala.flex.token"
+    case .flexQuery: "app.hasala.flex.query"
     }
   }
 
@@ -39,6 +47,7 @@ public enum SecretItem: Sendable, Hashable {
     case .writerKey(let u, let w), .approvalKey(let u, let w): "\(u.string):\(w.string)"
     case .mailRefresh(_, let u), .outlookClientState(let u): u.string
     case .textKeySecret, .readerWordKey: "device"
+    case .flexToken(let connection), .flexQuery(let connection): connection
     }
   }
 
@@ -51,10 +60,14 @@ public enum SecretItem: Sendable, Hashable {
 
   public static let writerServices = ["app.hasala.writer-key", "app.hasala.approval-key"]
 
+  /// The services that hold broker connections' secrets, one item per connection in each.
+  public static let brokerServices = ["app.hasala.flex.token", "app.hasala.flex.query"]
+
   public static let allServices = [
     "app.hasala.session", "app.hasala.account", "app.hasala.epoch-key", "app.hasala.writer-key",
     "app.hasala.approval-key", "app.hasala.gmail.refresh", "app.hasala.outlook.refresh",
     "app.hasala.outlook.clientstate", "app.hasala.text-key", "app.hasala.reader-key",
+    "app.hasala.flex.token", "app.hasala.flex.query",
   ]
 }
 

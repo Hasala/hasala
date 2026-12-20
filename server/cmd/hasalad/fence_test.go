@@ -182,6 +182,8 @@ func TestFenceTheSource(t *testing.T) {
 		"gmail.googleapis.com", "oauth2.googleapis.com/token", "authentication-results",
 		"/.well-known/", "smtp", "vapid", "x-forwarded-for", "true-client-ip",
 		"graph.microsoft.com", "/oauth2/v2.0/token", "/oauth2/v2.0/authorize",
+		// The phone fetches Interactive Brokers reports itself; the server never calls the broker.
+		"interactivebrokers.com",
 	}
 	onlyIn := map[string]string{
 		"api.cloudflare.com":            "internal/mail",

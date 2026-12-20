@@ -336,6 +336,7 @@ public enum HomeEngine {
     var out: [HomeLayout.Entry] = [HomeLayout.Entry(.budgetPace)]
     if nextBill(s, now: now) != nil { out.append(HomeLayout.Entry(.nextBill)) }
     if !s.accounts.isEmpty { out.append(HomeLayout.Entry(.netWorth)) }
+    if InvestmentsEngine.hasHoldings(s) { out.append(HomeLayout.Entry(.investments)) }
     for p in s.projects where !p.complete && plan.projects.contains(where: { $0.id == p.id }) {
       out.append(HomeLayout.Entry(.project, config: .project(p.id)))
     }
@@ -459,6 +460,13 @@ public enum HomeEngine {
     )
   }
 
+  /// Nil with nothing held: Home shows the waiting tile, and the default layout leaves the widget out.
+  static func investmentsWidget(_ s: LedgerState, now: LocalDateTime) -> InvestmentsWidget? {
+    guard InvestmentsEngine.hasHoldings(s) else { return nil }
+    let snapshot = InvestmentsEngine.snapshot(s, now: now)
+    return InvestmentsWidget(summary: snapshot.total, mark: snapshot.mark)
+  }
+
   static func projectWidget(_ p: Project, plan: PlanSnapshot) -> ProjectWidget? {
     guard !p.complete, let m = plan.projects.first(where: { $0.id == p.id }) else { return nil }
     var caption: [MoneyPhrase.Part] = m.budget.map { [.text("of "), .amount($0, .rounded, hidden: 4)] } ?? []
@@ -531,6 +539,7 @@ struct CanvasSources {
       return .budgetPace(w)
     case .nextBill: return HomeEngine.nextBillWidget(s, now: now).map(HomeWidget.nextBill)
     case .netWorth: return HomeEngine.netWorthWidget(s).map(HomeWidget.netWorth)
+    case .investments: return HomeEngine.investmentsWidget(s, now: now).map(HomeWidget.investments)
     case .today: return .today(HomeEngine.todayWidget(s, now: now))
     case .project:
       guard case .project(let id)? = entry.config, let p = s.projects.first(where: { $0.id == id }) else { return nil }

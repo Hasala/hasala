@@ -151,6 +151,18 @@ public struct Secrets: Sendable {
     delete(.outlookClientState(userID: userID))
     delete(.textKeySecret)
     delete(.readerWordKey)
+    // Broker secrets are kept per connection, not per account, and a connection belongs to the
+    // account that made it: every one on this device goes, whichever half of the pair is left.
+    for service in SecretItem.brokerServices {
+      do {
+        for connection in try store.accounts(service: service) {
+          delete(.flexToken(connection: connection))
+          delete(.flexQuery(connection: connection))
+        }
+      } catch {
+        first = first ?? error
+      }
+    }
     if let first { throw first }
   }
 }

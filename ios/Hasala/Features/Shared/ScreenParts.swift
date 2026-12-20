@@ -45,12 +45,15 @@ struct SectionTitle: View {
 
 struct SheetCloseButton: ToolbarContent {
   let identifier: String
+  /// True while the sheet's work must not be cut off.
+  var disabled = false
   let action: () -> Void
 
   var body: some ToolbarContent {
     ToolbarItem(placement: .topBarLeading) {
       Button(role: .close, action: action)
         .tint(HColor.iconGlass)
+        .disabled(disabled)
         .accessibilityIdentifier(identifier)
     }
   }

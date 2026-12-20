@@ -268,6 +268,25 @@ public struct NetWorthWidget: Sendable, Hashable, Codable {
   }
 }
 
+/// Investments on Home: what they are worth against what was put in. Tapping it opens the page.
+public struct InvestmentsWidget: Sendable, Hashable {
+  public var summary: WorthSummary
+  /// Holdings left out because their currency has no rate.
+  public var mark: TotalMark?
+
+  public init(summary: WorthSummary, mark: TotalMark? = nil) {
+    self.summary = summary
+    self.mark = mark
+  }
+
+  /// "Investments, minus 40,000 dirhams, At cost": the worth keeps its sign.
+  public func spoken(hidden: Bool) -> String {
+    let worth = summary.worthPhrase.spoken(hidden: hidden)
+    return ["Investments", worth, summary.spoken(hidden: hidden), mark?.caption].compactMap { $0 }
+      .joined(separator: ", ")
+  }
+}
+
 public struct ProjectWidget: Sendable, Hashable, Codable {
   public enum Unit: String, Sendable, Hashable, Codable {
     case left, over, spent
@@ -372,6 +391,7 @@ public enum HomeWidget: Sendable, Hashable, Identifiable, CanvasSized {
   case budgetPace(BudgetPaceWidget)
   case nextBill(NextBillWidget)
   case netWorth(NetWorthWidget)
+  case investments(InvestmentsWidget)
   case project(ProjectWidget)
   case goal(GoalWidget)
   case today(TodayWidget)
@@ -387,6 +407,7 @@ public enum HomeWidget: Sendable, Hashable, Identifiable, CanvasSized {
     case .budgetPace: .budgetPace
     case .nextBill: .nextBill
     case .netWorth: .netWorth
+    case .investments: .investments
     case .project: .project
     case .goal: .goal
     case .today: .today
@@ -404,6 +425,7 @@ public enum HomeWidget: Sendable, Hashable, Identifiable, CanvasSized {
     case .budgetPace: "budgetPace"
     case .nextBill: "nextBill"
     case .netWorth: "netWorth"
+    case .investments: "investments"
     case .project(let p): "project." + p.name
     case .goal(let g): "goal." + g.name
     case .today: "today"

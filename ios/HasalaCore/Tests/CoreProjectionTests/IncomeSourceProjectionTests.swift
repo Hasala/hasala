@@ -26,7 +26,7 @@ import Testing
   }
 
   @Test func anInactiveSourceKeepsItsPaydayForPaychecksUpToTheWriteThatTurnedItOff() throws {
-    #expect(ProjectionSchema.version == 14)
+    #expect(ProjectionSchema.version == 15)
     var s = State()
     try Self.blob(
       1, #"{"v":4,"type":"home_currency_set","op_id":"h","authored_at":"2026-09-01T08:00:00.000Z","parent_version":null,"payload":{"currency":"AED"}}"#,

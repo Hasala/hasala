@@ -73,6 +73,7 @@ public enum Projector {
       try writeRejections(db, state, groups: groups)
       try writePlan(db, state.plan)
       try write03b(db, state)
+      try writeInvestments(db, state)
       try writeNotices(db, state)
       let meta: [(String, String)] = [
         ("projection_version", String(ProjectionSchema.version)), ("fold_print", FoldCanary.foldPrint),
@@ -359,6 +360,60 @@ public enum Projector {
       .array(pauses.map { p in
         .object(JSONObject([("from", .string(p.from)), ("until", p.until.map(JSONValue.string) ?? .null)]))
       }))
+  }
+
+  // Investments: the fold's records as they stand. The projection adds nothing and does no sums
+  // (those are the Kit engine's). Rows go in in the fold's order, which the reader gives back; a
+  // statement's positions and cash rows are numbered from 1 so that theirs is kept too.
+  private static func writeInvestments(_ db: Database, _ s: State) throws {
+    guard !(s.holdings.isEmpty && s.holdingEvents.isEmpty && s.brokerStatements.isEmpty) else { return }
+    let insertHolding = try db.makeStatement(
+      sql: """
+        INSERT INTO holding (id, name, kind, currency, place, symbol, market, instrument, cap_minor, discount_bp, note, active, first_seq)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+        """)
+    for h in s.holdings.values {
+      let args: [(any DatabaseValueConvertible)?] = [
+        h.id, h.name, h.kind, h.currency, h.place, h.symbol, h.market, h.instrument, h.capMinor, h.discountBp, h.note, h.active,
+        h.firstSeq,
+      ]
+      try insertHolding.execute(arguments: StatementArguments(args))
+    }
+    // An event's seq is where its id first appeared: a later write of the id (a void, say) keeps it.
+    let insertEvent = try db.makeStatement(
+      sql: """
+        INSERT INTO holding_event (id, holding, on_date, kind, units_micro, amount_minor, price_micro, value_minor, note, void, seq)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?)
+        """)
+    for e in s.holdingEvents.values {
+      let args: [(any DatabaseValueConvertible)?] = [
+        e.id, e.holding, e.on, e.kind, e.unitsMicro, e.amountMinor, e.priceMicro, e.valueMinor, e.note, e.void, e.firstSeq,
+      ]
+      try insertEvent.execute(arguments: StatementArguments(args))
+    }
+    // One statement per connection: the one the fold kept. A removed one is written as it stands.
+    let insertStatement = try db.makeStatement(
+      sql: "INSERT INTO broker_statement (connection, id, broker, label, as_of, base, removed, seq) VALUES (?,?,?,?,?,?,?,?)")
+    let insertPosition = try db.makeStatement(
+      sql: """
+        INSERT INTO broker_position (connection, ord, key, symbol, name, market, asset, currency, units_micro, price_micro, cost_minor)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?)
+        """)
+    let insertCash = try db.makeStatement(sql: "INSERT INTO broker_cash (connection, ord, currency, amount_minor) VALUES (?,?,?,?)")
+    for b in s.brokerStatements.values {
+      let args: [(any DatabaseValueConvertible)?] = [b.connection, b.id, b.broker, b.label, b.asOf, b.base, b.removed, b.atSeq]
+      try insertStatement.execute(arguments: StatementArguments(args))
+      for (i, p) in b.positions.enumerated() {
+        let pa: [(any DatabaseValueConvertible)?] = [
+          b.connection, i + 1, p.key, p.symbol, p.name, p.market, p.asset, p.currency, p.unitsMicro, p.priceMicro, p.costMinor,
+        ]
+        try insertPosition.execute(arguments: StatementArguments(pa))
+      }
+      for (i, c) in b.cash.enumerated() {
+        let ca: [(any DatabaseValueConvertible)?] = [b.connection, i + 1, c.currency, c.amountMinor]
+        try insertCash.execute(arguments: StatementArguments(ca))
+      }
+    }
   }
 
   private static func writeNotices(_ db: Database, _ s: State) throws {

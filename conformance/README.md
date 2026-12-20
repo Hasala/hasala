@@ -65,7 +65,8 @@ not change, and drops it when the state changes.
 `SwiftFoldGoldenTests`). `swift/fold-v4-edges.json` holds the v4 fold cases
 that the ledgerd TypeScript fold (schema 3) could not express: held copies, the Undo
 pairs, same-purchase pairing with archived and held rows, and money at the
-Int64 limits.
+Int64 limits. `swift/fold-v4-investments.json` holds the fold cases of the three
+investment kinds (`holding_set`, `holding_event`, `broker_statement`).
 
 `swift/soft-passkey.json` holds the bytes of the software passkey of the Swift
 tests (`CoreSoftAuth`) for fixed inputs. `SoftPasskeyGoldenTests` compares them

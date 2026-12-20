@@ -109,6 +109,9 @@ public enum Grammar {
 
   public static func civilDate(_ s: String) -> CivilDate? { CivilDate(wire: s) }
 
+  // holding_event.on alone takes 1900 to 2099 (CivilDate.holdingEventYears).
+  public static func holdingEventDate(_ s: String) -> CivilDate? { CivilDate(wire: s, years: CivilDate.holdingEventYears) }
+
   public static func civilMonth(_ s: String) -> CivilMonth? { CivilMonth(wire: s) }
 
   public static func planMinor(_ s: String) -> Int64? {

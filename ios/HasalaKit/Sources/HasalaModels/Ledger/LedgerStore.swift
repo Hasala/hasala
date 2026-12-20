@@ -60,6 +60,14 @@ public enum LedgerEdit: Sendable, Hashable {
   case setFaceIDLock(Bool)
 
   case setDisplayName(String)
+
+  case addHolding(HoldingDraft)
+  case editHolding(HoldingID, HoldingFacts)
+  case removeHolding(HoldingID)
+  case addHoldingEvent(HoldingID, HoldingEventDraft)
+  case voidHoldingEvent(HoldingEventID)
+  case importBrokerStatement(BrokerStatement)
+  case removeBrokerConnection(String)
 }
 
 public struct ManualEntryDraft: Sendable, Hashable {

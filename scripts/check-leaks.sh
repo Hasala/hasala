@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Checks that no real bank mail, private fixtures, or secrets are in the public repo.
+# Checks that no real bank mail, private fixtures, broker tokens or secrets are in the public repo.
 # Usage:
-#   scripts/check-leaks.sh                  Run real-mail fence + gitleaks on HEAD
-#   scripts/check-leaks.sh --fence-only     Run only the real-mail / private-fixture fence
+#   scripts/check-leaks.sh                  Run real-mail and broker fences + gitleaks on HEAD
+#   scripts/check-leaks.sh --fence-only     Run only the real-mail / private-fixture / broker fences
 #   scripts/check-leaks.sh --log-opts OPTS  Run fence + gitleaks with custom git log opts
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -91,6 +91,40 @@ if [[ -n "$unread" ]]; then
 fi
 
 echo "check-leaks: real-mail fence ok"
+
+# Interactive Brokers. A pasted Flex report names the account (accountId="U..."), and a Flex
+# token is a run of digits that gitleaks lets through. Synthetic values only: an account ID of
+# one or two letters and zeros (U0000000), a token of one repeated digit. Checks tracked and
+# untracked files. Prints file names only, never what matched: this repo's CI logs are public.
+broker_fence() {
+	local path found
+	while IFS= read -r path; do
+		[[ -n "$path" ]] || continue
+		found="$(grep -aohE -e "$1" -- "$path" 2>/dev/null | grep -vE -e "$2" || true)"
+		# A line that is not a file is a grep error: report it rather than pass.
+		if [[ -n "$found" || ! -f "$path" ]]; then
+			printf '%s\n' "$path"
+		fi
+	done < <(git ls-files -z -co --exclude-standard 2>/dev/null | fence_scan "$1")
+}
+
+broker="$(
+	cd "$ROOT"
+	export LC_ALL=C
+	{
+		broker_fence 'accountId[^A-Za-z0-9]{1,6}[A-Za-z]{1,2}[0-9]{5,}' '[^A-Za-z0-9][A-Za-z]{1,2}0+$'
+		broker_fence "Flex(WebService|StatementService)[^[:space:]\"'<>]*[?&;]t=[0-9]{12,}" \
+			't=(0+|1+|2+|3+|4+|5+|6+|7+|8+|9+)$'
+	} | sort -u
+)"
+
+if [[ -n "$broker" ]]; then
+	echo "check-leaks: Interactive Brokers account ID or Flex token found in public tree (use U0000000 and one repeated digit):" >&2
+	echo "$broker" >&2
+	exit 1
+fi
+
+echo "check-leaks: broker fence ok"
 
 if ((FENCE_ONLY || SKIP_GITLEAKS)); then
 	exit 0

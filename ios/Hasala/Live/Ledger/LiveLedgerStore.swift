@@ -36,7 +36,8 @@ final class LiveLedgerStore: HasalaModels.LedgerStore, UndoAvailability {
   @ObservationIgnored var undos: [Int: [LedgerEditAuthor.Inverse]] = [:]
   @ObservationIgnored private var undoable: Set<Int> = []
   @ObservationIgnored private var nextToken = 1
-  @ObservationIgnored private var writes: Task<Void, Never>?
+  /// The last write in the queue. Its value is true when its op was written.
+  @ObservationIgnored private var writes: Task<Bool, Never>?
   @ObservationIgnored private var reloadSeq = 0
   @ObservationIgnored private var writesInFlight = 0
   @ObservationIgnored var onWriteFailed: (@MainActor () -> Void)?
@@ -162,7 +163,8 @@ final class LiveLedgerStore: HasalaModels.LedgerStore, UndoAvailability {
     let before = state
     var s = state
     var batch = false
-    let (title, inverses) = try Self.patch(edit, &s, now: now, batch: &batch)
+    var minted = InvestmentIDs()
+    let (title, inverses) = try Self.patch(edit, &s, now: now, batch: &batch) { minted.mint($0) }
     reloadSeq += 1
     switch edit {
     case .skipReview(let id): prefs.skip(id, on: now.date)
@@ -184,7 +186,8 @@ final class LiveLedgerStore: HasalaModels.LedgerStore, UndoAvailability {
     revision += 1
     if let author {
       let today = now.date
-      enqueue(undo: token?.id) { try await author.author(edit, before: before, today: today) }
+      let ids = minted
+      enqueue(undo: token?.id) { try await author.author(edit, before: before, today: today, minted: ids) }
     }
     return token
   }
@@ -233,7 +236,7 @@ final class LiveLedgerStore: HasalaModels.LedgerStore, UndoAvailability {
     let previous = writes
     writesInFlight += 1
     writes = Task { [weak self] in
-      await previous?.value
+      _ = await previous?.value
       var authored: [LedgerEditAuthor.Inverse] = []
       let failed: Bool
       do {
@@ -242,7 +245,7 @@ final class LiveLedgerStore: HasalaModels.LedgerStore, UndoAvailability {
       } catch {
         failed = true
       }
-      guard let self else { return }
+      guard let self else { return !failed }
       writesInFlight -= 1
       if failed {
         if let undo {
@@ -254,11 +257,20 @@ final class LiveLedgerStore: HasalaModels.LedgerStore, UndoAvailability {
         undos[undo, default: []] += authored
       }
       await reload()
+      return !failed
     }
   }
 
   func writesFinished() async {
-    await writes?.value
+    _ = await writes?.value
+  }
+
+  /// Applies the edit and waits for its op. False when the author refused it: the screen's state has gone
+  /// back to what the log holds by then. With no author (a preview) the edit is applied and that is all.
+  func applyConfirmed(_ edit: LedgerEdit) async throws(ActionError) -> Bool {
+    try apply(edit)
+    guard author != nil, let write = writes else { return true }
+    return await write.value
   }
 
   func canUndo(_ token: UndoToken) -> Bool { undoable.contains(token.id) }
@@ -292,16 +304,20 @@ final class LiveLedgerStore: HasalaModels.LedgerStore, UndoAvailability {
     }
   }
 
-  static func patch(_ edit: LedgerEdit, _ s: inout LedgerState, now: LocalDateTime) throws(ActionError)
-    -> (String?, [LedgerEditAuthor.Inverse])
-  {
+  static func patch(
+    _ edit: LedgerEdit, _ s: inout LedgerState, now: LocalDateTime,
+    mint: (InvestmentsEdit.NewID) -> String = LiveLedgerStore.newInvestmentID
+  ) throws(ActionError) -> (String?, [LedgerEditAuthor.Inverse]) {
     var batch = false
-    return try patch(edit, &s, now: now, batch: &batch)
+    return try patch(edit, &s, now: now, batch: &batch, mint: mint)
   }
 
-  static func patch(_ edit: LedgerEdit, _ s: inout LedgerState, now: LocalDateTime, batch: inout Bool) throws(ActionError)
-    -> (String?, [LedgerEditAuthor.Inverse])
-  {
+  /// `mint` gives the id of each holding and event an investment edit adds. `apply` keeps what it gave and
+  /// hands it to the author, so the op is written under the id the screen already shows.
+  static func patch(
+    _ edit: LedgerEdit, _ s: inout LedgerState, now: LocalDateTime, batch: inout Bool,
+    mint: (InvestmentsEdit.NewID) -> String = LiveLedgerStore.newInvestmentID
+  ) throws(ActionError) -> (String?, [LedgerEditAuthor.Inverse]) {
     func index(_ id: TxnID) throws(ActionError) -> Int {
       guard let i = s.txns.firstIndex(where: { $0.id == id }) else { throw .notFound }
       return i
@@ -550,7 +566,7 @@ final class LiveLedgerStore: HasalaModels.LedgerStore, UndoAvailability {
       guard let c = d.id, d.parent.flatMap({ s.category($0) }) != nil else { throw .notFound }
       if let project, s.project(project) == nil { throw .notFound }
       CategoriesEngine.apply(.addCategory(d), to: &s, month: now.date.yearMonth)
-      return try patch(.categorize(id, c, learnRule: alwaysUse, project: project), &s, now: now, batch: &batch)
+      return try patch(.categorize(id, c, learnRule: alwaysUse, project: project), &s, now: now, batch: &batch, mint: mint)
     case .setNotifications(let level):
       s.prefs.notifications = level
       return (nil, [])
@@ -560,7 +576,19 @@ final class LiveLedgerStore: HasalaModels.LedgerStore, UndoAvailability {
     case .setDisplayName(let name):
       s.profile.displayName = name
       return (nil, [])
+    // The same function the mock store uses, so what shows at once here is what the mock shows. The ops
+    // carry the ids `mint` gives, so nothing changes its id when the log is read back.
+    case .addHolding, .editHolding, .removeHolding, .addHoldingEvent, .voidHoldingEvent, .importBrokerStatement,
+      .removeBrokerConnection:
+      return (try InvestmentsEdit.apply(edit, to: &s.investments, today: now.date, mint: mint), [])
     }
+  }
+
+  /// A holding's or an event's id, spelt the way the op author spells one: the prefix and 32 hex digits.
+  nonisolated static func newInvestmentID(_ kind: InvestmentsEdit.NewID) -> String {
+    let prefix = kind == .holding ? "hd_" : "he_"
+    if let bytes = try? SystemRandom().bytes(16) { return prefix + Hex.encode(bytes) }
+    return prefix + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
   }
 }
 
@@ -576,6 +604,7 @@ final class DevicePrefsStore {
   private static let skippedKey = "prefs.review.skipped.v2"
   private static let legacySkippedKey = "prefs.review.skipped.v1"
   private static let noticesKey = "prefs.bills.notices.dismissed.v1"
+  private static let brokerKey = "prefs.broker.sync.v1"
 
   init(defaults: UserDefaults = .standard) {
     self.defaults = defaults
@@ -626,9 +655,42 @@ final class DevicePrefsStore {
     defaults.set(ids.sorted(), forKey: Self.noticesKey)
   }
 
+  /// What this iPhone remembers of its broker link between launches: when a statement last came in, how
+  /// many positions it left out, why the last try failed, and when a fetch last asked the broker for its
+  /// report. Times, counts and names (a case, and the field of the broker's query it names): nothing of a
+  /// statement, a token or a query id is ever kept here.
+  nonisolated struct BrokerSync: Codable, Equatable, Sendable {
+    var lastSyncedMs: Int64?
+    /// Futures and CFD positions the last statement left out. Nil for none.
+    var leftOut: Int?
+    var failure: String?
+    /// The field an unreadable report lacked, as the broker's query editor names it.
+    var missing: BrokerReportField?
+    /// When the last fetch that got past the first request ended, if it brought no statement: it used most
+    /// of the broker's minute, so the next fetch waits for the rest of it.
+    var polledMs: Int64?
+  }
+
+  var brokerSync: BrokerSync {
+    guard let d = defaults.data(forKey: Self.brokerKey), let s = try? JSONDecoder().decode(BrokerSync.self, from: d) else {
+      return BrokerSync()
+    }
+    return s
+  }
+
+  /// Nil, or nothing to remember, forgets it.
+  func setBrokerSync(_ sync: BrokerSync?) {
+    guard let sync, sync != BrokerSync(), let d = try? JSONEncoder().encode(sync) else {
+      defaults.removeObject(forKey: Self.brokerKey)
+      return
+    }
+    defaults.set(d, forKey: Self.brokerKey)
+  }
+
   func forgetAccountData() {
     defaults.removeObject(forKey: Self.noticesKey)
     defaults.removeObject(forKey: Self.skippedKey)
     defaults.removeObject(forKey: Self.legacySkippedKey)
+    defaults.removeObject(forKey: Self.brokerKey)
   }
 }

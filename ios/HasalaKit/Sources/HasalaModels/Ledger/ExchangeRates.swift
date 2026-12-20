@@ -128,6 +128,14 @@ public enum ExchangeRates {
       seen.insert(m.currency)
       missing.append(Row(currency: m.currency, rateMicro: nil, peg: pegs[m.currency], notCounted: 0))
     }
+    // An open holding in a currency with no rate is left out of the investment totals until it has one.
+    for p in InvestmentsEngine.positions(s.investments)
+    where !p.isClosed && p.currency != Money.home && (p.worthMinor != 0 || p.costMinor != 0)
+      && !seen.contains(p.currency)
+    {
+      seen.insert(p.currency)
+      missing.append(Row(currency: p.currency, rateMicro: nil, peg: pegs[p.currency], notCounted: 0))
+    }
     rates.sort { $0.currency < $1.currency }
     missing.sort { ($0.notCounted, $1.currency) > ($1.notCounted, $0.currency) }
     return Page(rates: rates, missing: missing)

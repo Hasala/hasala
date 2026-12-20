@@ -66,7 +66,9 @@ final class ReleaseSurfaceHomeTests: ReleaseSurfaceTestCase {
     try audit(app)
     back(app)
     let pace = app.buttons["widget.budgetPace"]
-    XCTAssertTrue(reveal(app, pace))
+    // Home is longer with Investments on it, so Budget pace can come back with only its last line showing
+    // under the header, and a tap there lands on the header. Bring the whole card into view first.
+    XCTAssertTrue(scroll(app, toShow: pace))
     pace.tap()
     XCTAssertTrue(el(app, "plan.readyToAssign").waitForExistence(timeout: uiWait))
   }

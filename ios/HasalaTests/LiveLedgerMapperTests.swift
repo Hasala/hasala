@@ -174,7 +174,11 @@ struct LiveLedgerMapperTests {
   @Test func planIsPlanOctober() async throws {
     let live = try await Self.foldedState()
     let got = PlanEngine.snapshot(live, now: MayaLedger.now)
-    let want = PlanEngine.snapshot(MayaLedger.state, now: MayaLedger.now)
+    // The live fold also records what income has landed so far this month, which the
+    // mock's sample leaves unset; give the mock the same so the lines compare like for like.
+    var mock = MayaLedger.state
+    mock.plan.incomeReceivedByMonth = live.plan.incomeReceivedByMonth
+    let want = PlanEngine.snapshot(mock, now: MayaLedger.now)
     #expect(got.readyToAssign == .aed(1_000_00))
     #expect(got.incomeLine == want.incomeLine)
     #expect(got.split == want.split)

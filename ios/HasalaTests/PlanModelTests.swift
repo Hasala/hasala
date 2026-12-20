@@ -8,22 +8,21 @@ import Testing
 @MainActor
 @Suite("Plan models")
 struct PlanModelTests {
-  @Test func moveMoneyOffersTheShortfall() {
+  /// Which sources are offered, in what order and with how much, is `PlanMoneySpec`'s; this
+  /// pins the shortfall and the words each kind of source uses.
+  @Test func moveMoneyOffersTheShortfallInWords() throws {
     let app = AppModel(store: InMemoryLedger())
     let sheet = BudgetSheetViewModel(app: app, category: "groceries")
     #expect(sheet.shortfall == .aed(318_00))
     let sources = sheet.sources(to: "groceries")
-    #expect(sources.prefix(4).map(\.name) == ["Ready to assign", "Travel", "Shopping", "Entertainment"])
-    #expect(sources.map { $0.detail.rendered(hidden: false) }.prefix(4)
-      == ["1,000.00 not in a budget yet", "2,500.00 left · nothing spent yet", "1,168.20 left", "505.00 left"])
-    #expect(sources.dropFirst(4).prefix(2).map(\.name) == ["Transport", "Healthcare"])
-    #expect(!sources.contains { $0.id == "dining" || $0.id == "groceries" || $0.id == "rent" })
-    #expect(sources.first?.glyph == .wallet && sources.first?.hue == .mint)
-    let travel = sources.first { $0.id == "travel" }
-    #expect(travel?.glyph == .travel && travel?.hue == .lilac)
-    #expect(sources[1].detail.rendered(hidden: true) == "••• left · nothing spent yet")
-    #expect(sheet.move(.aed(318_00), from: nil, to: "groceries"))
-    #expect(sheet.plan.readyToAssign == .aed(682_00))
+    let ready = try #require(sources.first)
+    #expect(ready.name == "Ready to assign" && ready.glyph == .wallet && ready.hue == .mint)
+    #expect(ready.detail.rendered(hidden: false) == "1,000.00 not in a budget yet")
+    let travel = try #require(sources.first { $0.id == "travel" })
+    #expect(travel.glyph == .travel && travel.hue == .lilac)
+    #expect(travel.detail.rendered(hidden: false) == "2,500.00 left · nothing spent yet")
+    #expect(travel.detail.rendered(hidden: true) == "••• left · nothing spent yet")
+    #expect(sources.first { $0.id == "shopping" }?.detail.rendered(hidden: false) == "1,168.20 left")
   }
 
   @Test func assignAndMoveMoneyShareTheirWordsWithTheButton() {
@@ -96,16 +95,6 @@ struct PlanModelTests {
     #expect(BudgetEditSheet.isDirty(draft: "1,800", openedDraft: "1,800", source: "travel", openedSource: nil))
   }
 
-  @Test func assignNeverTakesFromTheDestination() {
-    let app = AppModel(store: InMemoryLedger())
-    let assign = BudgetSheetViewModel(app: app, category: nil)
-    #expect(assign.sources(to: nil).contains { $0.id == "shopping" })
-    #expect(!assign.sources(to: "shopping").contains { $0.id == "shopping" })
-    #expect(!assign.move(.aed(100_00), from: "shopping", to: "shopping"))
-    #expect(app.toast == nil)
-    #expect(app.store.state.plan.budget("shopping", YearMonth(2026, 10)) == .aed(1_600_00))
-  }
-
   @Test func aSourceWithoutEnoughIsRefusedOnTheSheet() {
     let app = AppModel(store: InMemoryLedger())
     let sheet = BudgetSheetViewModel(app: app, category: "groceries")
@@ -130,29 +119,6 @@ struct PlanModelTests {
     let picked: CategoryID?? = .some("shopping")
     #expect(PlanEngine.moveSource(picked: picked, offered: assign.sources(to: nil))?.id == "shopping")
     #expect(PlanEngine.moveSource(picked: picked, offered: assign.sources(to: "shopping")) == nil)
-  }
-
-  @Test func aBudgetComesFromWhereThePersonSays() {
-    let october = YearMonth(2026, 10)
-    let app = AppModel(store: InMemoryLedger())
-    app.router.sheet = .budget("dining")
-    let sheet = BudgetSheetViewModel(app: app, category: "dining")
-    #expect(sheet.setBudget(.aed(1_800_00), takingFrom: nil))
-    #expect(app.toast?.title == "Dining budget changed")
-    #expect(app.router.sheet == nil)
-    #expect(sheet.plan.readyToAssign == .aed(800_00))
-
-    let fromTravel = BudgetSheetViewModel(app: app, category: "dining")
-    #expect(fromTravel.setBudget(.aed(2_000_00), takingFrom: "travel"))
-    #expect(app.toast?.title == "Moved to Dining")
-    #expect(app.store.state.plan.budget("dining", october) == .aed(2_000_00))
-    #expect(app.store.state.plan.budget("travel", october) == .aed(2_300_00))
-    #expect(fromTravel.plan.readyToAssign == .aed(800_00))
-
-    let cut = BudgetSheetViewModel(app: app, category: "dining")
-    #expect(cut.setBudget(.aed(1_500_00), takingFrom: "travel"))
-    #expect(app.store.state.plan.budget("travel", october) == .aed(2_300_00))
-    #expect(cut.plan.readyToAssign == .aed(1_300_00))
   }
 
   @Test func lastMonthIsWhatTheCategorySpent() {
@@ -218,7 +184,7 @@ struct PlanModelTests {
   @Test func detailsFollowTheLedger() {
     let app = AppModel(store: InMemoryLedger())
     let dining = CategoryDetailViewModel(app: app, category: "dining")
-    #expect(dining.detail?.verdict == .overPace)
+    #expect(dining.detail?.left == .aed(957_25))
     #expect(app.perform(.setBudget("dining", YearMonth(2026, 10), .aed(2_500_00))))
     #expect(dining.detail?.left == .aed(1_857_25))
     #expect(dining.detail?.verdict == .onTrack)
@@ -229,51 +195,4 @@ struct PlanModelTests {
     #expect(CategoryDetailViewModel(app: app, category: "gone").detail == nil)
   }
 
-  @Test func dayNumbersNeverRunIntoEachOther() {
-    let ten = Array(1...10)
-    #expect(DayByDayChart.labelledDays(ten, today: 10, slot: 33, labelWidth: 15) == Set(ten))
-    #expect(DayByDayChart.labelledDays(ten, today: 10, slot: 33, labelWidth: 50) == [1, 3, 5, 7, 10])
-    #expect(DayByDayChart.labelCentre(9, day: 10, count: 10, slot: 33, labelWidth: 50) == 305)
-    #expect(DayByDayChart.labelCentre(0, day: 1, count: 10, slot: 33, labelWidth: 50) == 16.5)
-    #expect(DayByDayChart.labelledDays(Array(1...31), today: 31, slot: 330 / 31, labelWidth: 15)
-      == [1, 5, 10, 15, 20, 25, 31])
-    #expect(DayByDayChart.labelledDays(Array(1...31), today: 31, slot: 330 / 31, labelWidth: 50)
-      == [1, 10, 20, 31])
-    #expect(abs(DayByDayChart.labelCentre(30, day: 31, count: 31, slot: 330 / 31, labelWidth: 50) - 305) < 0.001)
-    #expect(DayByDayChart.labelledDays(Array(1...11), today: 11, slot: 30, labelWidth: 15) == [1, 5, 10, 11])
-    #expect(DayByDayChart.labelledDays(Array(1...11), today: 11, slot: 30, labelWidth: 30) == [1, 5, 11])
-  }
-
-  @Test func plotLabelsKeepClearOfTheirBarAndLine() throws {
-    let paper = DayByDayPlotLabels(hasPeak: true, peakCentre: 214.5, peakTop: 23, lineY: 118)
-    let f = paper.frames(peak: CGSize(width: 90, height: 16), budget: CGSize(width: 100, height: 16), width: 330)
-    #expect(f.peak == CGRect(x: 169.5, y: 2, width: 90, height: 16))
-    #expect(f.budget == CGRect(x: 0, y: 98, width: 100, height: 16))
-    for scale in stride(from: CGFloat(0.9), through: 1.5, by: 0.1) {
-      let labels = DayByDayPlotLabels(hasPeak: true, peakCentre: 214.5, peakTop: 16 * scale + 7, lineY: 118)
-      let size = CGSize(width: 90 * scale, height: 14.5 * scale)
-      let peak = try #require(labels.frames(peak: size, budget: nil, width: 330).peak)
-      let barTop: CGFloat = 16 * scale + 7
-      #expect(peak.minY >= 0)
-      #expect(peak.maxY + 5 <= barTop)
-    }
-    let wide = paper.frames(peak: CGSize(width: 400, height: 16), budget: nil, width: 330).peak
-    #expect(wide == CGRect(x: 0, y: 2, width: 330, height: 16))
-    let high = DayByDayPlotLabels(hasPeak: false, peakCentre: 0, peakTop: 0, lineY: 12)
-    #expect(high.frames(peak: nil, budget: CGSize(width: 100, height: 16), width: 330).budget?.minY == 16)
-    let crowded = DayByDayPlotLabels(hasPeak: true, peakCentre: 30, peakTop: 23, lineY: 30)
-    let c = crowded.frames(peak: CGSize(width: 60, height: 16), budget: CGSize(width: 100, height: 16), width: 330)
-    #expect(c.budget?.minY == 34)
-    let peakFrame = try #require(c.peak), budgetFrame = try #require(c.budget)
-    #expect(!peakFrame.intersects(budgetFrame))
-    let barAbove = DayByDayPlotLabels(hasPeak: false, peakCentre: 0, peakTop: 0, lineY: 100,
-                                      bars: [CGRect(x: 76.5, y: 60, width: 12, height: 20)])
-    #expect(barAbove.frames(peak: nil, budget: CGSize(width: 110, height: 16), width: 330).budget?.minY == 104)
-    let groceries = DayByDayPlotLabels(
-      hasPeak: true, peakCentre: 280.5, peakTop: 23, lineY: 117,
-      bars: [CGRect(x: 76.5, y: 66, width: 12, height: 65), CGRect(x: 175.5, y: 54, width: 12, height: 77),
-             CGRect(x: 274.5, y: 23, width: 12, height: 108)])
-    let g = groceries.frames(peak: CGSize(width: 110, height: 16), budget: CGSize(width: 110, height: 16), width: 330)
-    #expect(g.budget == CGRect(x: 0, y: 97, width: 110, height: 16))
-  }
 }

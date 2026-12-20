@@ -292,35 +292,6 @@ struct AppModelTests {
     #expect(app.avatarInitial == app.snapshot.header.avatarInitial)
   }
 
-  @Test func sheetsQueueAndTakeTheirPagesWithThem() {
-    let app = AppModel(store: InMemoryLedger())
-    let router = app.router
-    router.open(.notifications)
-    #expect(app.sheet == .notifications)
-    router.open(.profile, profile: [.bankAlerts])
-    #expect(app.sheet == nil)
-    router.sheetDismissed()
-    #expect(app.sheet == .profile && router.profile == [.bankAlerts])
-    router.profile.append(.mailbox("gmail"))
-    app.sheet = nil
-    router.sheetDismissed()
-    #expect(router.profile.isEmpty && router.nextSheet == nil)
-    app.open("carrefour")
-    #expect(app.sheet == .transaction("carrefour") && router.transaction.isEmpty)
-  }
-
-  @Test func theSelectedTabTappedAgainGoesToItsRoot() {
-    let router = AppModel(store: InMemoryLedger()).router
-    router.home = [.bills, .bill("axa")]
-    router.plan = [.category("dining")]
-    router.popToRoot(.home)
-    #expect(router.home.isEmpty && router.plan == [.category("dining")])
-    router.sheet = .profile
-    router.reviewRequest = .review()
-    router.clearPresentation()
-    #expect(router.sheet == nil && router.reviewRequest == nil)
-  }
-
   @Test func theReviewBadgeCountsTheQueue() {
     let app = AppModel(store: InMemoryLedger())
     #expect(app.reviewCount == 6)

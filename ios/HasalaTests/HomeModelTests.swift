@@ -187,9 +187,10 @@ struct HomeModelTests {
     #expect(router.sheet == nil)
     #expect(router.tab == .review)
     #expect(app.reviewRequest == nil)
-    #expect(app.period.isAllTime && app.period.title == "All time")
     after?()
     #expect(app.reviewRequest == .review())
+    #expect(app.reviewPeriod.isAllTime && app.reviewPeriod.title == "All time")
+    #expect(app.period == .month(MayaLedger.october))
     app.reviewRequest = nil
     app.period = .month(YearMonth(2026, 9))
     router.open(.notifications)

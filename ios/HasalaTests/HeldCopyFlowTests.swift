@@ -73,7 +73,8 @@ struct HeldCopyFlowTests {
   @Test func undoingASortOfAHeldCopyHoldsItAgain() throws {
     let app = AppModel(store: InMemoryLedger(state: Scenario.mayaCopy.state))
     let deck = ReviewViewModel(app: app)
-    #expect(deck.sort("starbucks-copy", into: "dining", alwaysUse: false, project: nil))
+    // Groceries, so the toast offers undo rather than the rule dining would offer.
+    #expect(deck.sort("starbucks-copy", into: "groceries", alwaysUse: false, project: nil))
     #expect(app.store.state.txn("starbucks-copy")?.isHeldCopy == false)
     app.toastAction()
     #expect(app.store.state.txn("starbucks-copy")?.isHeldCopy == true)

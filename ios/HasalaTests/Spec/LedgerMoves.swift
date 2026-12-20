@@ -1,4 +1,5 @@
 import Foundation
+import HasalaMocks
 import HasalaModels
 import HasalaSpec
 
@@ -28,6 +29,27 @@ enum LedgerMove: Hashable, CustomStringConvertible {
   case renameCategory(category: Int, String)
   case setRate(rateMicro: Int64)
   case unsetRate
+  /// Currency by index into USD, AED, EUR, so a choice not on offer is tried too.
+  case changeCurrency(txn: Int, currency: Int)
+  case fileRefund(txn: Int, category: Int, of: Int?)
+  case addCategoryAndSort(name: String, parent: Int, txn: Int, alwaysUse: Bool, project: Int?)
+  case saveProject(project: Int?, name: String, fils: Int64?)
+  case removeProject(project: Int)
+  // Bills. `step` moves a date by about a month either way of the bill's next due.
+  case markBillPaid(bill: Int)
+  case acceptBillAmount(bill: Int)
+  case stopTrackingBill(bill: Int)
+  case addBill(name: String, fils: Int64, cadence: Int, inDays: Int, category: Int, link: Int?)
+  case editBillAmount(bill: Int, fils: Int64, approximate: Bool, step: Int)
+  case pauseBill(bill: Int, forDays: Int?)
+  case resumeBill(bill: Int)
+  case endBill(bill: Int, daysAgo: Int)
+  case reactivateBill(bill: Int)
+  case deleteBill(bill: Int)
+  case linkBillPayment(bill: Int, txn: Int)
+  case reapplyBill(bill: Int)
+  case dismissBillNotice(bill: Int)
+  case editIncome(fils: Int64, payday: Int, lastWorkingDay: Bool, active: Bool)
   /// Undo the k-th most recent edit that offered an undo.
   case undo(Int)
 
@@ -55,17 +77,46 @@ enum LedgerMove: Hashable, CustomStringConvertible {
     case .renameCategory(let c, let n): "renameCategory(c\(c), \(n.debugDescription))"
     case .setRate(let r): "setRate(EUR, \(r))"
     case .unsetRate: "unsetRate(EUR)"
+    case .changeCurrency(let t, let c): "currency(t\(t), \(Self.currencies[abs(c) % Self.currencies.count]))"
+    case .fileRefund(let t, let c, let of): "fileRefund(t\(t), c\(c)\(of.map { ", of t\($0)" } ?? ""))"
+    case .addCategoryAndSort(let n, let parent, let t, let always, let p):
+      "addAndSort(\(n.debugDescription) under c\(parent), t\(t)\(always ? ", always" : "")\(p.map { ", p\($0)" } ?? ""))"
+    case .saveProject(let p, let n, let f): "saveProject(\(p.map { "p\($0)" } ?? "new"), \(n.debugDescription), \(f.map(String.init) ?? "no budget"))"
+    case .removeProject(let p): "removeProject(p\(p))"
+    case .markBillPaid(let b): "paid(b\(b))"
+    case .acceptBillAmount(let b): "acceptAmount(b\(b))"
+    case .stopTrackingBill(let b): "stopTracking(b\(b))"
+    case .addBill(let n, let f, let c, let d, let cat, let l):
+      "addBill(\(n.debugDescription), \(f), cadence \(c), in \(d)d, c\(cat)\(l.map { ", link t\($0)" } ?? ""))"
+    case .editBillAmount(let b, let f, let a, let step): "billAmount(b\(b), \(f)\(a ? " approx" : ""), step \(step))"
+    case .pauseBill(let b, let d): "pause(b\(b)\(d.map { ", \($0)d" } ?? ""))"
+    case .resumeBill(let b): "resume(b\(b))"
+    case .endBill(let b, let d): "end(b\(b), \(d)d ago)"
+    case .reactivateBill(let b): "reactivate(b\(b))"
+    case .deleteBill(let b): "deleteBill(b\(b))"
+    case .linkBillPayment(let b, let t): "link(b\(b), t\(t))"
+    case .reapplyBill(let b): "reapply(b\(b))"
+    case .dismissBillNotice(let b): "dismissNotice(b\(b))"
+    case .editIncome(let f, let d, let lwd, let on): "income(\(f), day \(d)\(lwd ? " lwd" : "")\(on ? "" : " off"))"
     case .undo(let k): "undo(\(k))"
     }
   }
 
+  static let currencies = ["USD", "AED", "EUR"]
+
+  /// A fixed id from a name, so both stores make the same thing.
+  static func slug(_ prefix: String, _ n: String) -> String {
+    prefix + String(n.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init)).lowercased()
+  }
+
   /// The real edit this move means on `s`, or nil when there is nothing for it to act on.
-  func edit(on s: LedgerState, month: YearMonth) -> LedgerEdit? {
+  func edit(on s: LedgerState, month: YearMonth, today: LocalDate = MayaLedger.now.date) -> LedgerEdit? {
     func pick<T>(_ xs: [T], _ i: Int) -> T? { xs.isEmpty ? nil : xs[abs(i) % xs.count] }
     func txn(_ i: Int) -> Txn? { pick(s.txns, i) }
     func category(_ i: Int) -> HasalaModels.Category? { pick(s.categories, i) }
     func rule(_ i: Int) -> Rule? { pick(s.rules, i) }
     func project(_ i: Int) -> Project? { pick(s.projects, i) }
+    func bill(_ i: Int) -> Bill? { pick(s.bills, i) }
     switch self {
     case .categorize(let t, let c, let rule, let p):
       guard let t = txn(t), let c = category(c) else { return nil }
@@ -95,8 +146,7 @@ enum LedgerMove: Hashable, CustomStringConvertible {
       return .moveMoney(from: a.flatMap { category($0) }?.id, to: to.id, month, .aed(f))
     case .addCategory(let n):
       // A fixed id from the name, so both stores make the same category.
-      let id = "c-spec-" + String(n.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init)).lowercased()
-      return .addCategory(CategoryDraft(id: id, name: n))
+      return .addCategory(CategoryDraft(id: Self.slug("c-spec-", n), name: n))
     case .archiveCategory(let c, let to):
       guard let c = category(c) else { return nil }
       return .archiveCategory(c.id, moveTo: to.flatMap { category($0) }?.id)
@@ -106,6 +156,47 @@ enum LedgerMove: Hashable, CustomStringConvertible {
       return .editCategory(c.id, CategoryDraft(id: c.id, name: n, glyph: c.glyph, parent: c.parent))
     case .setRate(let r): return .setRate(currency: "EUR", rateMicro: r)
     case .unsetRate: return .unsetRate(currency: "EUR")
+    case .changeCurrency(let t, let c): return txn(t).map { .changeCurrency($0.id, to: Self.currencies[abs(c) % Self.currencies.count]) }
+    case .fileRefund(let t, let c, let of):
+      guard let t = txn(t), let c = category(c) else { return nil }
+      return .fileRefund(t.id, into: c.id, of: of.flatMap { txn($0) }?.id)
+    case .addCategoryAndSort(let n, let parent, let t, let always, let p):
+      guard let parent = category(parent), let t = txn(t) else { return nil }
+      return .addCategoryAndSort(
+        CategoryDraft(id: Self.slug("c-spec-", n), name: n, parent: parent.id), t.id, alwaysUse: always,
+        project: p.flatMap { project($0) }?.id)
+    case .saveProject(let p, let n, let f):
+      let id = p.flatMap { project($0) }?.id ?? Self.slug("p-spec-", n)
+      return .saveProject(id, ProjectDraft(name: n, budget: f.map { .aed($0) }))
+    case .removeProject(let p): return project(p).map { .removeProject($0.id) }
+    case .markBillPaid(let b): return bill(b).map { .markBillPaid($0.id) }
+    case .acceptBillAmount(let b): return bill(b).map { .acceptBillAmount($0.id) }
+    case .stopTrackingBill(let b): return bill(b).map { .stopTrackingBill($0.id) }
+    case .addBill(let n, let f, let c, let d, let cat, let l):
+      guard let cat = category(cat) else { return nil }
+      let cadences: [BillCadence] = [.monthly, .weekly, .yearly]
+      return .addBill(BillDraft(
+        name: n, amount: .aed(f), cadence: cadences[abs(c) % cadences.count], firstDue: today.adding(days: d),
+        categoryID: cat.id, linkTxns: l.flatMap { txn($0) }.map { [$0.id] } ?? []))
+    case .editBillAmount(let b, let f, let a, let step):
+      guard let b = bill(b) else { return nil }
+      let from = BillDueDates.nearest(b, to: b.nextDue.adding(days: 31 * step))
+      return .editBillAmount(b.id, .aed(f), approximate: a, from: from)
+    case .pauseBill(let b, let d): return bill(b).map { .pauseBill($0.id, until: d.map { today.adding(days: $0) }) }
+    case .resumeBill(let b): return bill(b).map { .resumeBill($0.id) }
+    case .endBill(let b, let d): return bill(b).map { .endBill($0.id, lastPayment: today.adding(days: -d)) }
+    case .reactivateBill(let b): return bill(b).map { .reactivateBill($0.id) }
+    case .deleteBill(let b): return bill(b).map { .deleteBill($0.id) }
+    case .linkBillPayment(let b, let t):
+      guard let b = bill(b), let t = txn(t) else { return nil }
+      return .linkBillPayments(b.id, [t.id])
+    case .reapplyBill(let b): return bill(b).map { .reapplyBill($0.id) }
+    case .dismissBillNotice(let b):
+      guard let b = bill(b) else { return nil }
+      return .dismissBillNotice(b.id, noticeID: b.notices.first?.id ?? "no-such-notice")
+    case .editIncome(let f, let d, let lwd, let on):
+      let id = s.bills.first { $0.isIncome }?.id ?? "income.salary"
+      return .editIncome(id: id, amount: .aed(f), payday: d, lastWorkingDay: lwd, active: on)
     case .undo: return nil
     }
   }
@@ -113,7 +204,7 @@ enum LedgerMove: Hashable, CustomStringConvertible {
 
 extension LedgerMove {
   static func gen(undo: Bool) -> Gen<LedgerMove> {
-    let i = Gen<Int>.int(0...40)
+    let i = Gen<Int>.int(0...80)
     let name = Gen<String>.element(of: ["", " ", "Coffee", "Ünïcode café", "A very long merchant name that goes on", "  Trim me  "])
     let fils = Gen<Int64>.int(-5_000_00...50_000_00)
     var moves: [Gen<LedgerMove>] = [
@@ -139,6 +230,33 @@ extension LedgerMove {
       zip(i, name).map { .renameCategory(category: $0.0, $0.1) },
       Gen<Int64>.int(-1...9_000_000).map { .setRate(rateMicro: $0) },
       .always(.unsetRate),
+      zip(i, Gen<Int>.int(0...2)).map { .changeCurrency(txn: $0.0, currency: $0.1) },
+      zip(i, i, i.optional()).map { .fileRefund(txn: $0.0, category: $0.1, of: $0.2) },
+      zip(zip(name, i), i, Gen<Bool>.bool, i.optional()).map {
+        .addCategoryAndSort(name: $0.0.0, parent: $0.0.1, txn: $0.1, alwaysUse: $0.2, project: $0.3)
+      },
+      zip(i.optional(), name, fils.optional()).map { .saveProject(project: $0.0, name: $0.1, fils: $0.2) },
+      i.map { .removeProject(project: $0) },
+      i.map { .markBillPaid(bill: $0) },
+      i.map { .acceptBillAmount(bill: $0) },
+      i.map { .stopTrackingBill(bill: $0) },
+      zip(zip(name, fils), zip(Gen<Int>.int(0...2), Gen<Int>.int(-40...40)), i, i.optional()).map {
+        .addBill(name: $0.0.0, fils: $0.0.1, cadence: $0.1.0, inDays: $0.1.1, category: $0.2, link: $0.3)
+      },
+      zip(zip(i, fils), Gen<Bool>.bool, Gen<Int>.int(-1...2)).map {
+        .editBillAmount(bill: $0.0.0, fils: $0.0.1, approximate: $0.1, step: $0.2)
+      },
+      zip(i, Gen<Int>.int(-5...90).optional()).map { .pauseBill(bill: $0.0, forDays: $0.1) },
+      i.map { .resumeBill(bill: $0) },
+      zip(i, Gen<Int>.int(-10...60)).map { .endBill(bill: $0.0, daysAgo: $0.1) },
+      i.map { .reactivateBill(bill: $0) },
+      i.map { .deleteBill(bill: $0) },
+      zip(i, i).map { .linkBillPayment(bill: $0.0, txn: $0.1) },
+      i.map { .reapplyBill(bill: $0) },
+      i.map { .dismissBillNotice(bill: $0) },
+      zip(fils, Gen<Int>.int(0...32), Gen<Bool>.bool, Gen<Bool>.bool).map {
+        .editIncome(fils: $0.0, payday: $0.1, lastWorkingDay: $0.2, active: $0.3)
+      },
     ]
     if undo { moves.append(Gen<Int>.int(0...2).map { .undo($0) }) }
     return .oneOf(moves)

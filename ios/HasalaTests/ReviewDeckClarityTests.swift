@@ -16,8 +16,9 @@ struct ReviewDeckClarityTests {
   @Test func sortingACopyCardSaysItKeptBoth() throws {
     let (app, deck) = Self.deck(at: "starbucks-copy", Scenario.mayaCopy.state)
     #expect(deck.cards.first?.id == "starbucks-copy")
-    #expect(deck.sort("starbucks-copy", into: "dining", alwaysUse: false, project: nil))
-    let name = try #require(app.store.state.category("dining")?.name)
+    // Not dining: the original is filed there by hand, so dining would offer a rule instead.
+    #expect(deck.sort("starbucks-copy", into: "groceries", alwaysUse: false, project: nil))
+    let name = try #require(app.store.state.category("groceries")?.name)
     #expect(app.toast?.title == "Kept both, sorted into \(name)")
   }
 

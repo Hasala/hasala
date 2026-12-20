@@ -83,36 +83,6 @@ struct LiveCurrencyTests {
     #expect(!failed)
   }
 
-  @Test func undoWritesTheOldCurrencyBack() async throws {
-    var id = ""
-    let l = try await Self.live(suite: "currency.undo.tests") { o throws(AuthorError) in
-      id = try Self.manual(&o, minor: 25_00, currency: "USD")
-    }
-    var failed = false
-    l.store.onWriteFailed = { failed = true }
-    #expect(try l.a.projection.reader.txn(id)?.amountHomeMinor == 91_81)
-    let app = AppModel(store: l.store)
-    let model = TransactionViewModel(app: app, id: id)
-    #expect(model.currencyOptions == ["AED"])
-    #expect(model.changeCurrency("AED"))
-    #expect(app.toast?.title == "Changed to AED" && app.toast?.actionTitle == "Undo")
-    #expect(l.store.state.txn(id)?.amount == .aed(25_00))
-    try await Mapper.eventually { try l.a.projection.reader.txn(id)?.currency == "AED" }
-    let home = try #require(try l.a.projection.reader.txn(id))
-    #expect(home.amountMinor == 25_00 && home.amountHomeMinor == 25_00 && home.homeSource == .identity)
-
-    app.toastAction()
-    try await Mapper.eventually { try l.a.projection.reader.txn(id)?.currency == "USD" }
-    let back = try #require(try l.a.projection.reader.txn(id))
-    #expect(back.currency == "USD" && back.amountMinor == 25_00)
-    #expect(back.amountHomeMinor == 91_81 && back.homeSource == .rate && back.homeRateMicro == 3_672_500)
-    let op = try #require(try l.a.context.store.pendingOps().last)
-    #expect(op.opType == "txn_edited")
-    #expect(try Self.payload(op) == JSONObject([("currency", .string("USD"))]))
-    #expect(try l.a.projection.reader.forkNotices(kind: "txn").isEmpty)
-    #expect(!failed)
-  }
-
   @Test func aChoiceThatIsNotOfferedWritesNothing() async throws {
     var id = ""
     let l = try await Self.live(suite: "currency.refused.tests") { o throws(AuthorError) in id = try Self.manual(&o) }

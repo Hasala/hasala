@@ -27,9 +27,9 @@ struct LedgerStoreSurvey {
   /// reload, compare with the start.
   @Test func listEveryDifferenceAfterAReload() async throws {
     var seen: [String: String] = [:]
-    var rng = SplitMix64(seed: 11)
-    for round in 0..<300 {
-      var draws = Draws(seed: rng.next())
+    // The same values the check draws, so the survey lists what the check would trip on.
+    for round in 0..<600 {
+      var draws = Draws(seed: 0x4C45_4447 &+ UInt64(round))
       let move = LedgerMove.gen(undo: false).run(&draws)
       let (live, _, suite) = try await Checks.live(writing: true)
       defer { UserDefaults().removePersistentDomain(forName: suite) }
@@ -62,10 +62,9 @@ struct LedgerStoreSurvey {
 
   @Test func listEveryDifference() async throws {
     var seen: [String: String] = [:]
-    var rng = SplitMix64(seed: 7)
-    for round in 0..<300 {
-      var draws = Draws(seed: rng.next())
-      let moves = LedgerMove.gen(undo: false).array(max: 10).run(&draws)
+    for round in 0..<80 {
+      var draws = Draws(seed: 0x5041_5443 &+ UInt64(round))
+      let moves = LedgerMove.gen(undo: false).array(max: 12).run(&draws)
       let (live, _, suite) = try await Checks.live(writing: false)
       defer { UserDefaults().removePersistentDomain(forName: suite) }
       let mock = InMemoryLedger(state: live.state, now: live.now)
@@ -82,7 +81,7 @@ struct LedgerStoreSurvey {
         case (.failure(let e), .success): found.append("only the mock refuses: \(e)")
         default: break
         }
-        found += Checks.differences(mock.state, live.state).filter { KnownDifference.matching(Self.kind(edit), $0) == nil }
+        found += Checks.differences(mock.state, live.state, ignoring: Checks.workedOutOnReload).filter { KnownDifference.matching(Self.kind(edit), $0) == nil }
         guard !found.isEmpty else { continue }
         for f in found {
           let key = "\(Self.kind(edit)) → \(Self.field(f))"

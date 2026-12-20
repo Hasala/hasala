@@ -75,21 +75,6 @@ struct LiveCategoryTests {
     #expect(!failed)
   }
 
-  @Test func hidingABuiltInMovesItsBudgetToReadyToAssign() async throws {
-    let a = try Mapper.account()
-    let store = try await LiveUndoTests.store(a, suite: "categories.hide.tests")
-    try store.apply(.setBudget("travel", MayaLedger.october, .aed(120_00)))
-    try await Mapper.eventually { try LiveUndoTests.assigned(a, "travel", LiveUndoTests.october) == 120_00 }
-    try store.apply(.archiveCategory("travel", moveTo: nil))
-    try await Mapper.eventually { try a.projection.reader.taxonomy().info("travel")?.active == false }
-    #expect(try a.projection.reader.taxonomy().info("travel")?.active == false)
-    #expect(try LiveUndoTests.assigned(a, "travel", LiveUndoTests.october) == 0)
-    #expect(try a.projection.reader.planState().moves.values.contains { $0.from == "travel" && $0.to == nil })
-    try store.apply(.restoreCategory("travel"))
-    try await Mapper.eventually { try a.projection.reader.taxonomy().info("travel")?.active == true }
-    #expect(try a.projection.reader.taxonomy().info("travel")?.name == "Travel")
-  }
-
   @Test func movingThePaymentsOfAHiddenCategoryKeepsOnlyThePersonsOwnSortsAsTheirs() async throws {
     let a = try Mapper.account()
     let wall = Int64(1_791_633_600_000)

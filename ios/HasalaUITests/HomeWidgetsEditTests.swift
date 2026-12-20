@@ -1,5 +1,8 @@
 import XCTest
 
+/// Edit mode's labels and removal are checked in-process (HasalaTests/Screens/HomeWidgetsScreenContractTests).
+/// What stays needs the real app: the gallery's layout, adding from its cells, the drag that reorders, and
+/// the layout surviving a relaunch.
 final class HomeWidgetsEditTests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
@@ -90,28 +93,5 @@ final class HomeWidgetsEditTests: XCTestCase {
     app.terminate()
     app = launch(scenario: "maya", motion: "off")
     XCTAssertTrue(shown(app, "netWorth").exists, "a fresh mock launch kept the last layout")
-  }
-
-  @MainActor
-  func testEditModeAccessibility() throws {
-    for large in [false, true] {
-      let size = large ? ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"] : []
-      let app = launch(scenario: nil, screen: "home.edit", motion: "off", arguments: size)
-      _ = shown(app, "budgetPace")
-      XCTAssertTrue(el(app, "home.doneWidgets").exists)
-      XCTAssertTrue(el(app, "widget.budgetPace.remove").exists)
-      XCTAssertEqual(el(app, "widget.budgetPace.remove").label, "Remove Budget pace")
-      attach(app, large ? "AX3 · Home · Edit mode" : "Home · Edit mode")
-      try audit(app, atLargeText: large)
-      let add = el(app, "home.addWidget")
-      XCTAssertTrue(reveal(app, add))
-      XCTAssertEqual(add.label, "Add widget")
-      try audit(app, atLargeText: large)
-      add.tap()
-      XCTAssertTrue(el(app, "gallery.sheet").waitForExistence(timeout: uiWait))
-      attach(app, large ? "AX3 · Add a widget" : "Add a widget")
-      try audit(app, atLargeText: large, overSheet: true)
-      app.terminate()
-    }
   }
 }

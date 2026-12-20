@@ -1,5 +1,7 @@
 import XCTest
 
+/// The New category form's rules are checked in-process (HasalaTests/Screens/NewCategoryScreenContractTests).
+/// What stays needs the real app: the keyboard over the deck, and the form at the largest text sizes.
 final class PickSheetNewCategoryUITests: XCTestCase {
   static let largeText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
 
@@ -22,20 +24,12 @@ final class PickSheetNewCategoryUITests: XCTestCase {
     return app
   }
 
+  /// Opens Need's pick sheet from its pill. (Dragging the card now files it on a category; the
+  /// drag is ReviewDeckGestureTests'.)
   @MainActor
-  func swipeToNeed(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
-    el(app, "review.card").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-      .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.45)))
-    XCTAssertTrue(el(app, "pick.close").waitForExistence(timeout: uiWait), file: file, line: line)
+  func openNeed(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+    tap(app, "review.pill.need", opening: "pick.close", file: file, line: line)
     XCTAssertTrue(app.staticTexts["Need · which one?"].exists, file: file, line: line)
-  }
-
-  @MainActor
-  func openCategories(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
-    app.buttons["header.profile"].firstMatch.tap()
-    tap(app, "profile.rules", opening: "rules.segment", file: file, line: line)
-    app.buttons["Categories"].firstMatch.tap()
-    XCTAssertTrue(el(app, "categories.capLine").waitForExistence(timeout: uiWait), file: file, line: line)
   }
 
   @MainActor
@@ -46,46 +40,6 @@ final class PickSheetNewCategoryUITests: XCTestCase {
                withVelocity: .default, thenHoldForDuration: 0.3)
     }
     waitForStill(app)
-  }
-
-  @MainActor
-  func categoryRow(_ app: XCUIApplication, named name: String) -> XCUIElement {
-    app.descendants(matching: .any)
-      .matching(NSPredicate(format: "identifier BEGINSWITH 'category.' AND label CONTAINS %@", name)).firstMatch
-  }
-
-  @MainActor
-  func testASwipeAddsACategoryAndSortsTheCardIntoIt() throws {
-    let app = launchDeck()
-    let merchant = el(app, "review.merchant")
-    XCTAssertTrue(merchant.label.hasPrefix("Al Noor Trading"), merchant.label)
-    swipeToNeed(app)
-    attach(app, "Review · Pick a need · New category row")
-    tap(app, "pick.newCategory", opening: "pick.newCategory.name")
-    XCTAssertEqual(el(app, "pick.newCategory.title").label, "Need · new category")
-    XCTAssertFalse(el(app, "pick.close").exists)
-    let name = el(app, "pick.newCategory.name")
-    XCTAssertTrue(name.waitForKeyboardFocus(), "the name field has the keyboard")
-    XCTAssertTrue(el(app, "pick.newCategory.icon.tag").isSelected)
-
-    name.typeText("Coffee")
-    XCTAssertTrue(el(app, "pick.newCategory.icon.dining").isSelected, "the icon follows the name")
-    name.typeText(" beans")
-    XCTAssertTrue(el(app, "pick.newCategory.icon.dining").isSelected)
-    attach(app, "Review · New category · form")
-    tap(app, "pick.newCategory.save")
-    XCTAssertTrue(el(app, "pick.newCategory.name").waitForNonExistence(timeout: uiWait))
-    XCTAssertTrue(app.staticTexts["Sorted into Coffee beans"].waitForExistence(timeout: uiWait))
-    XCTAssertTrue(el(app, "review.position").waitForLabel("2 of 30"))
-    XCTAssertTrue(merchant.waitForLabel(containing: "Al Noor Trading"), merchant.label)
-    XCTAssertTrue(merchant.label.contains("Looks like Coffee beans. Your last pick."), merchant.label)
-    attach(app, "Review · Deck · sorted into the new category")
-
-    openCategories(app)
-    XCTAssertTrue(el(app, "categories.capLine").waitForLabel("2 of 20 custom categories"))
-    let row = categoryRow(app, named: "Coffee beans")
-    XCTAssertTrue(row.waitForExistence(timeout: uiWait))
-    XCTAssertTrue(row.label.contains("Counts as Needs"), row.label)
   }
 
   @MainActor
@@ -107,7 +61,7 @@ final class PickSheetNewCategoryUITests: XCTestCase {
     let app = launchDeck()
     waitForStill(app)
     let atRest = deckFrames(app)
-    swipeToNeed(app)
+    openNeed(app)
     tap(app, "pick.newCategory", opening: "pick.newCategory.name")
     let name = el(app, "pick.newCategory.name")
     XCTAssertTrue(name.waitForKeyboardFocus())
@@ -129,64 +83,6 @@ final class PickSheetNewCategoryUITests: XCTestCase {
   }
 
   @MainActor
-  func testAClashingNameShowsWhyAndWritesNothing() throws {
-    let app = launchDeck()
-    swipeToNeed(app)
-    tap(app, "pick.newCategory", opening: "pick.newCategory.name")
-    let name = el(app, "pick.newCategory.name")
-    XCTAssertTrue(name.waitForKeyboardFocus())
-    name.typeText("groceries")
-    tap(app, "pick.newCategory.save")
-    let refusal = el(app, "pick.newCategory.refusal")
-    XCTAssertTrue(refusal.waitForLabel("You already have a category named Groceries."), refusal.label)
-    XCTAssertTrue(name.exists)
-    XCTAssertFalse(el(app, "toast").exists)
-    attach(app, "Review · New category · name taken")
-
-    tap(app, "pick.newCategory.back", opening: "pick.groceries")
-    XCTAssertTrue(el(app, "pick.newCategory").exists)
-    XCTAssertFalse(name.exists)
-    tap(app, "pick.close")
-    XCTAssertTrue(el(app, "pick.close").waitForNonExistence(timeout: uiWait))
-    XCTAssertTrue(el(app, "review.position").waitForLabel("1 of 30"))
-    XCTAssertTrue(el(app, "review.merchant").label.hasPrefix("Al Noor Trading"))
-    XCTAssertFalse(el(app, "toast").exists)
-
-    openCategories(app)
-    XCTAssertTrue(el(app, "categories.capLine").waitForLabel("1 of 20 custom categories"))
-    XCTAssertFalse(categoryRow(app, named: "groceries").exists)
-  }
-
-  @MainActor
-  func testTransferAndMoneyInHaveNoNewCategoryRow() throws {
-    var app = launchDeck()
-    tap(app, "review.pill.transfer", opening: "pick.close")
-    XCTAssertTrue(app.staticTexts["Transfer · which one?"].exists)
-    XCTAssertFalse(el(app, "pick.newCategory").exists)
-    tap(app, "pick.close")
-    XCTAssertTrue(el(app, "pick.close").waitForNonExistence(timeout: uiWait))
-
-    app = launchDeck(at: "bl-ts-refund")
-    tap(app, "review.pill.need", opening: "pick.close")
-    XCTAssertTrue(app.staticTexts["Need · which one?"].exists)
-    XCTAssertFalse(el(app, "pick.newCategory").exists)
-  }
-
-  @MainActor
-  func testTheFormPassesTheAccessibilityAudit() throws {
-    let app = launchDeck()
-    swipeToNeed(app)
-    try audit(app, overSheet: true)
-    tap(app, "pick.newCategory", opening: "pick.newCategory.name")
-    type(app, "pick.newCategory.name", "Groceries\n")
-    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: uiWait))
-    tap(app, "pick.newCategory.save")
-    XCTAssertTrue(el(app, "pick.newCategory.refusal").waitForExistence(timeout: uiWait))
-    attach(app, "Review · New category · form")
-    try audit(app, overSheet: true)
-  }
-
-  @MainActor
   func testTheFormReadsAtTheLargestTextSizes() throws {
     let app = launchDeck(arguments: Self.largeText)
     tap(app, "review.pill.need", opening: "pick.close")
@@ -199,7 +95,28 @@ final class PickSheetNewCategoryUITests: XCTestCase {
     try audit(app, atLargeText: true, overSheet: true)
     row.tap()
     XCTAssertTrue(el(app, "pick.newCategory.name").waitForExistence(timeout: uiWait))
-    type(app, "pick.newCategory.name", "Coffee beans\n")
+
+    // A taken name: the refusal sits between the field and the icons, whole, at this size.
+    type(app, "pick.newCategory.name", "Groceries\n")
+    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: uiWait))
+    tap(app, "pick.newCategory.save")
+    let refusal = el(app, "pick.newCategory.refusal")
+    XCTAssertTrue(refusal.waitForLabel("You already have a category named Groceries."), refusal.label)
+    let name = el(app, "pick.newCategory.name")
+    XCTAssertGreaterThanOrEqual(refusal.frame.minY, name.frame.maxY)
+    XCTAssertLessThanOrEqual(refusal.frame.maxY, el(app, "pick.newCategory.icon.tag").frame.minY)
+    XCTAssertGreaterThan(refusal.frame.height, name.frame.height)
+    XCTAssertTrue(app.windows.firstMatch.frame.contains(refusal.frame))
+    attach(app, "Review · New category · name taken · accessibility3")
+    // The audit reports the wrapped refusal as clipped; its frame checks above say it is whole.
+    try audit(app, overSheet: true)
+    try app.performAccessibilityAudit(for: .textClipped) { issue in
+      issue.element?.identifier == "pick.newCategory.refusal"
+    }
+
+    name.tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: uiWait))
+    name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "Groceries".count + 2) + "Coffee beans\n")
     XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: uiWait))
     let back = el(app, "pick.newCategory.back")
     XCTAssertTrue(back.isHittable)
@@ -221,33 +138,5 @@ final class PickSheetNewCategoryUITests: XCTestCase {
     tap(app, "pick.newCategory.save")
     XCTAssertTrue(app.staticTexts["Sorted into Coffee beans"].waitForExistence(timeout: uiWait))
     XCTAssertTrue(el(app, "review.position").waitForLabel("2 of 30"))
-  }
-
-  @MainActor
-  func testTheRefusalReadsAtTheLargestTextSizes() throws {
-    let app = launchDeck(arguments: Self.largeText)
-    tap(app, "review.pill.need", opening: "pick.close")
-    let row = el(app, "pick.newCategory")
-    XCTAssertTrue(row.waitForExistence(timeout: uiWait))
-    toTheEnd(app)
-    row.tap()
-    XCTAssertTrue(el(app, "pick.newCategory.name").waitForExistence(timeout: uiWait))
-    type(app, "pick.newCategory.name", "Groceries\n")
-    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: uiWait))
-    tap(app, "pick.newCategory.save")
-    let refusal = el(app, "pick.newCategory.refusal")
-    XCTAssertTrue(refusal.waitForLabel("You already have a category named Groceries."), refusal.label)
-    XCTAssertFalse(el(app, "toast").exists)
-    let name = el(app, "pick.newCategory.name")
-    let firstIcon = el(app, "pick.newCategory.icon.tag")
-    XCTAssertGreaterThanOrEqual(refusal.frame.minY, name.frame.maxY)
-    XCTAssertLessThanOrEqual(refusal.frame.maxY, firstIcon.frame.minY)
-    XCTAssertGreaterThan(refusal.frame.height, name.frame.height)
-    XCTAssertTrue(app.windows.firstMatch.frame.contains(refusal.frame))
-    attach(app, "Review · New category · name taken · accessibility3")
-    try audit(app, overSheet: true)
-    try app.performAccessibilityAudit(for: .textClipped) { issue in
-      issue.element?.identifier == "pick.newCategory.refusal"
-    }
   }
 }

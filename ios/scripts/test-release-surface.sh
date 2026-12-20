@@ -15,17 +15,20 @@ else
 	trap 'rm -rf "$dd"' EXIT
 fi
 
+# In-process: every registered screen against the release surface, and the flows a screen can't show alone.
+suites=(ReleaseSurfaceAuditTests ReleaseSurfaceScreenContractTests)
+# Real app: flows that need typing, menus, the tab bar or a launch argument the app reads itself.
 classes=(
-	ReleaseSurfaceTests ReleaseSurfaceJoinTests ReleaseSurfaceSetupTests ReleaseSurfaceMailboxTests
-	ReleaseSurfaceSignInTests ReleaseSurfaceHomeTests ReleaseSurfaceInsightsTests ReleaseSurfaceActivityTests
-	ReleaseSurfacePlanTests ReleaseSurfaceProfileTests ReleaseSurfaceRecurringTests ReleaseSurfaceBankTextsTests
+	ReleaseSurfaceTests ReleaseSurfaceJoinTests ReleaseSurfaceMailboxTests ReleaseSurfaceSignInTests
+	ReviewOrderUITests/testTheOrderControlWorksOnTheReleaseSurface
 )
 only=()
+for s in "${suites[@]}"; do only+=("-only-testing:HasalaTests/$s"); done
 for c in "${classes[@]}"; do only+=("-only-testing:HasalaUITests/$c"); done
 
 /usr/bin/xcodebuild test \
 	-project "$ios/Hasala.xcodeproj" -scheme Hasala -configuration Release \
-	-destination "id=$udid" -derivedDataPath "$dd" \
+	-destination "id=$udid" -derivedDataPath "$dd" -jobs 4 \
 	"${only[@]}" \
 	CODE_SIGNING_ALLOWED=NO \
 	SWIFT_ACTIVE_COMPILATION_CONDITIONS=HASALA_MOCKS \

@@ -10,7 +10,11 @@ struct HostedScreen {
     let label: String
     let isButton: Bool
     let enabled: Bool
-    var description: String { "\(id) “\(label)”\(isButton ? " button" : "")\(enabled ? "" : " (off)")" }
+    var value: String = ""
+    var isSelected: Bool = false
+    var description: String {
+      "\(id) “\(label)”\(value.isEmpty ? "" : " = \(value)")\(isButton ? " button" : "")\(enabled ? "" : " (off)")"
+    }
   }
 
   let window: UIWindow
@@ -31,7 +35,10 @@ struct HostedScreen {
   init(_ view: some View, size: CGSize = CGSize(width: 402, height: 874)) {
     _ = Self.automation
     host = UIHostingController(rootView: AnyView(view))
-    window = UIWindow(frame: CGRect(origin: .zero, size: size))
+    // In the host app's scene when there is one, so the screen sees an active scene as it would on a phone.
+    let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+    window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
+    window.frame = CGRect(origin: .zero, size: size)
     window.rootViewController = host
     window.makeKeyAndVisible()
     settle()
@@ -52,11 +59,19 @@ struct HostedScreen {
 
   func element(_ id: String) -> Element? { elements.first { $0.id == id } }
 
+  /// The accessibility object behind an identifier, for the few things activation cannot do.
+  func object(_ id: String) -> NSObject? { Self.find(id, in: window, depth: 0) }
+
   /// Runs the element's default action, as VoiceOver's double tap would.
   @discardableResult
   func activate(_ id: String) -> Bool {
     guard let object = Self.find(id, in: window, depth: 0) else { return false }
-    let done = object.accessibilityActivate()
+    var done = object.accessibilityActivate()
+    // UIKit controls (bar buttons, for one) leave activation to VoiceOver's simulated tap.
+    if !done, let control = object as? UIControl, control.isEnabled {
+      control.sendActions(for: control.allControlEvents.contains(.touchUpInside) ? .touchUpInside : .primaryActionTriggered)
+      done = true
+    }
     settle()
     return done
   }
@@ -94,14 +109,25 @@ struct HostedScreen {
     return (object as? UIView)?.subviews ?? []
   }
 
-  private static func walk(_ object: NSObject, into out: inout [Element], depth: Int) {
+  private static func walk(_ object: NSObject, into out: inout [Element], depth: Int, includeUnnamed: Bool = false) {
     guard depth < 60 else { return }
-    if let id = identifier(object), !id.isEmpty {
+    if (object as? UIView)?.isHidden == true || object.accessibilityElementsHidden { return }
+    let id = identifier(object) ?? ""
+    let label = object.accessibilityLabel ?? ""
+    if !id.isEmpty || (includeUnnamed && object.isAccessibilityElement) {
       let traits = object.accessibilityTraits
-      out.append(Element(id: id, label: object.accessibilityLabel ?? "", isButton: traits.contains(.button),
-                         enabled: !traits.contains(.notEnabled)))
+      out.append(Element(id: id, label: label, isButton: traits.contains(.button),
+                         enabled: !traits.contains(.notEnabled), value: object.accessibilityValue ?? "",
+                         isSelected: traits.contains(.selected)))
     }
-    for child in children(object) { walk(child, into: &out, depth: depth + 1) }
+    for child in children(object) { walk(child, into: &out, depth: depth + 1, includeUnnamed: includeUnnamed) }
+  }
+
+  /// Every element accessibility offers, with or without an identifier: what VoiceOver reads.
+  var everything: [Element] {
+    var out: [Element] = []
+    Self.walk(window, into: &out, depth: 0, includeUnnamed: true)
+    return out
   }
 
   private static func find(_ id: String, in object: NSObject, depth: Int) -> NSObject? {

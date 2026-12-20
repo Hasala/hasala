@@ -1,10 +1,13 @@
 import XCTest
 
+/// The whole first run with a real finger: stories, sign-up, setup and Finish setting up, and what
+/// setup remembers through Back. Each screen's rules are the screen contracts' business.
 final class OnboardingJourneyUITests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
   }
 
+  /// A new user swipes the stories, signs up with a passkey, connects Gmail and finishes setting up.
   @MainActor
   func testNewUserToHome() throws {
     let app = launch(scenario: "newUser")
@@ -21,7 +24,6 @@ final class OnboardingJourneyUITests: XCTestCase {
     XCTAssertTrue(connect.waitForExistence(timeout: uiWait))
     XCTAssertEqual(connect.label, "Continue with Google")
     XCTAssertTrue(el(app, "mail.googleBriefing").exists, "Google's screens aren't explained")
-    attach(app, "Setup · Bank alerts and Gmail")
     connect.tap()
     answerPastEmail(app)
 
@@ -30,7 +32,6 @@ final class OnboardingJourneyUITests: XCTestCase {
     let words = el(app, "home.finish.phrase")
     XCTAssertTrue(words.waitForExistence(timeout: uiWait), "Home doesn't ask for the 12 words")
     XCTAssertLessThan(words.frame.minY, el(app, "home.finish.plan").frame.minY, "the 12 words aren't first")
-    attach(app, "Home · Finish setting up")
     words.tap()
     XCTAssertTrue(app.staticTexts["Show your 12 words"].waitForExistence(timeout: uiWait), "Face ID wasn't asked first")
     tap(app, "confirm.submit")
@@ -38,7 +39,6 @@ final class OnboardingJourneyUITests: XCTestCase {
     XCTAssertFalse(app.staticTexts["scissors"].exists, "the words weren't hidden until tapped")
     tap(app, "phrase.reveal")
     XCTAssertTrue(app.staticTexts["scissors"].waitForExistence(timeout: uiWait))
-    attach(app, "Home · the 12 words")
     tap(app, "phrase.done")
     XCTAssertTrue(words.waitForNonExistence(timeout: uiWait), "the 12 words stayed after they were shown")
     tap(app, "home.finish.plan")
@@ -47,14 +47,12 @@ final class OnboardingJourneyUITests: XCTestCase {
     XCTAssertFalse(app.keyboards.firstMatch.exists, "the system keyboard opened for money")
     typeOnKeypad(app, "25000")
     XCTAssertTrue(incomeFigure(app).contains("25,000"), "the figure reads \(incomeFigure(app))")
-    attach(app, "Monthly plan · Income")
     tap(app, "income.continue")
 
     let needs = el(app, "plan.split.handle.0")
     XCTAssertTrue(needs.waitForExistence(timeout: uiWait))
     XCTAssertEqual(needs.value as? String, "50%, Wants 30%")
     XCTAssertTrue(says(app, "AED 12,500"), "the needs amount is missing")
-    attach(app, "Monthly plan · Starting plan")
     tap(app, "plan.use")
 
     XCTAssertTrue(el(app, "home.finish.plan").waitForNonExistence(timeout: uiWait), "the plan item stayed")
@@ -64,28 +62,10 @@ final class OnboardingJourneyUITests: XCTestCase {
     note.tap()
     tap(app, "notifications.allow")
     XCTAssertTrue(el(app, "home.finish").waitForNonExistence(timeout: uiWait), "Finish setting up stayed")
-    attach(app, "Home · set up")
   }
 
-  @MainActor
-  func testOutlookPath() throws {
-    let app = launch(scenario: "newUser")
-    joinWithPasskey(app)
-    tap(app, "mail.change")
 
-    let outlook = el(app, "mail.connect.outlook")
-    XCTAssertTrue(outlook.waitForExistence(timeout: uiWait), "Use Outlook did not swap the mailbox")
-    XCTAssertFalse(el(app, "setup.chooseEmail").exists, "Use Outlook opened the chooser")
-    outlook.tap()
-    answerPastEmail(app)
-
-    XCTAssertTrue(el(app, "home.hero.left").waitForExistence(timeout: 10), "Home did not open after the connect")
-    app.buttons["header.profile"].firstMatch.tap()
-    tap(app, "profile.bankAlerts")
-    XCTAssertTrue(says(app, "maya.k@example.com"), "Bank alerts doesn't show the Outlook mailbox")
-    attach(app, "Bank alerts · Outlook")
-  }
-
+  /// Banks, salary, payday and a dragged split survive Back, closing the plan, and the connect.
   @MainActor
   func testSetupRemembersEverything() throws {
     let app = launch(scenario: "setupBank")
@@ -118,7 +98,6 @@ final class OnboardingJourneyUITests: XCTestCase {
     tap(app, "income.continue")
     XCTAssertTrue(el(app, "plan.split.handle.0").waitForValue("55%, Wants 25%"), "the split was lost")
     XCTAssertEqual(el(app, "plan.split.handle.1").value as? String, "25%, Savings 20%", "the split was lost")
-    attach(app, "Starting plan · after Back and Forward")
 
     back(app)
     tap(app, "plan.setup.close")
@@ -139,42 +118,8 @@ final class OnboardingJourneyUITests: XCTestCase {
     XCTAssertTrue(el(app, "bankAlerts.bank.enbd").exists, "the account doesn't read Emirates NBD")
     XCTAssertFalse(el(app, "bankAlerts.bank.dib").exists, "the account reads DIB, which was left out")
     XCTAssertFalse(el(app, "bankAlerts.bank.adib").exists, "the account reads ADIB, which was left out")
-    attach(app, "Bank alerts · one mailbox, one bank")
   }
 
-  @MainActor
-  func testJoinRemembersTypedFields() throws {
-    let app = launch(scenario: "newUser")
-    tap(app, "stories.getStarted", timeout: 15)
-    type(app, "invite.field", JoinUITests.invite)
-    tap(app, "invite.continue")
-    type(app, "about.name", "Maya Rahman")
-    type(app, "about.email", "maya@example.com")
-    attach(app, "About you · typed")
-
-    back(app)
-    XCTAssertTrue(el(app, "invite.field").waitForExistence(timeout: 10))
-    XCTAssertEqual(el(app, "invite.field").value as? String, Self.groupedInvite)
-    back(app)
-    XCTAssertTrue(el(app, "stories.getStarted").waitForExistence(timeout: 10))
-    attach(app, "Stories · after Back")
-
-    tap(app, "stories.getStarted")
-    XCTAssertTrue(el(app, "invite.field").waitForExistence(timeout: 10))
-    XCTAssertEqual(el(app, "invite.field").value as? String, Self.groupedInvite, "the invite was lost")
-    XCTAssertTrue(el(app, "invite.continue").isEnabled)
-    tap(app, "invite.continue")
-    XCTAssertTrue(el(app, "about.name").waitForExistence(timeout: 10))
-    XCTAssertEqual(el(app, "about.name").value as? String, "Maya Rahman", "the name was lost")
-    XCTAssertEqual(el(app, "about.email").value as? String, "maya@example.com", "the email was lost")
-    XCTAssertTrue(el(app, "about.continue").isEnabled)
-    attach(app, "About you · after Back and Forward")
-
-    tap(app, "about.continue")
-    XCTAssertTrue(el(app, "code.field").waitForExistence(timeout: 10))
-  }
-
-  static let groupedInvite = "ABCD-EFGH-IJKL-MNOP-QRST-UVWX"
 
   @MainActor
   private func joinWithPasskey(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
@@ -183,7 +128,6 @@ final class OnboardingJourneyUITests: XCTestCase {
     for _ in 0..<3 { el(app, "stories.pager").swipeLeft() }
     XCTAssertTrue(progress.waitForLabel("Page 4 of 4", timeout: 10), "the pager did not reach story 4",
                   file: file, line: line)
-    attach(app, "Stories · 4 of 4")
     tap(app, "stories.getStarted", file: file, line: line)
     type(app, "invite.field", JoinUITests.invite, file: file, line: line)
     tap(app, "invite.continue", file: file, line: line)

@@ -1,5 +1,7 @@
 import XCTest
 
+/// Launches the app with `-HasalaReleaseSurface` for the release flows that need the real app.
+/// Copy and visibility on every screen are checked in-process by HasalaTests/ReleaseSurfaceAuditTests.
 class ReleaseSurfaceTestCase: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
@@ -17,31 +19,9 @@ class ReleaseSurfaceTestCase: XCTestCase {
   }
 
   @MainActor
-  func assertNoPlaceholders(_ app: XCUIApplication, _ screen: String, line: UInt = #line) {
-    let predicate = NSPredicate(
-      format: "label CONTAINS[c] 'later build' OR label CONTAINS[c] 'coming soon' OR label CONTAINS[c] 'coming in a'"
-        + " OR label CONTAINS[c] 'in this build' OR label CONTAINS[c] 'in this beta' OR label CONTAINS[c] 'arrives with'"
-        + " OR label CONTAINS[c] 'arrives in' OR label CONTAINS[c] 'arrive in'")
-    let hits = app.descendants(matching: .any).matching(predicate).allElementsBoundByIndex.map(\.label)
-    XCTAssertTrue(hits.isEmpty, "\(screen) shows placeholder text: \(hits)", line: line)
-  }
-
-  @MainActor
-  func assertPersonalAccountsOnly(_ app: XCUIApplication, _ screen: String, line: UInt = #line) {
-    assertNoText(app, ["work or school", "Work or school", "Microsoft 365", "Entra", "organisation"], screen, line: line)
-  }
-
-  @MainActor
   func assertAbsent(_ app: XCUIApplication, _ ids: [String], _ screen: String, line: UInt = #line) {
     for id in ids {
       XCTAssertFalse(app.descendants(matching: .any)[id].exists, "\(screen) offers \(id)", line: line)
-    }
-  }
-
-  @MainActor
-  func assertNoButtons(_ app: XCUIApplication, _ labels: [String], _ screen: String, line: UInt = #line) {
-    for label in labels {
-      XCTAssertFalse(app.buttons[label].exists, "\(screen) has a \(label) button", line: line)
     }
   }
 

@@ -1,71 +1,11 @@
 import XCTest
 
+/// The period pill's rules are checked in-process (HasalaTests/Screens/HomePeriodScreenContractTests).
+/// What stays here needs the real app: the not-counted line at a large text size, reached by a real
+/// tap (its button can't be activated in-process), and the audits of Home and Review at that size.
 final class HomePeriodTests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
-  }
-
-  @MainActor
-  func testThePillPicksAMonthOrARangeAndScopesHome() throws {
-    let app = launch(scenario: "maya", motion: "off")
-    let hero = el(app, "home.hero.left")
-    XCTAssertTrue(hero.waitForLabel("AED 11,115.62"), hero.label)
-    XCTAssertFalse(el(app, "home.backToThisMonth").exists)
-
-    tap(app, "home.period", opening: "period.sheet")
-    XCTAssertTrue(app.buttons["period.preset.thisMonth"].isSelected)
-    XCTAssertEqual(el(app, "period.hint").label, "Tap a month, or two for a range.")
-    XCTAssertFalse(app.buttons["period.month.2026-11"].isEnabled)
-    XCTAssertFalse(app.buttons["period.nextYear"].isEnabled)
-    attach(app, "Home · Period picker")
-    try audit(app, overSheet: true)
-
-    tap(app, "period.month.2026-08")
-    tap(app, "period.month.2026-10")
-    XCTAssertTrue(app.buttons["period.preset.last3Months"].isSelected)
-    XCTAssertEqual(el(app, "period.hint").label, "Aug to Oct. Tap a month to start again.")
-    XCTAssertEqual(app.buttons["period.show"].label, "Show Aug – Oct 2026")
-    attach(app, "Home · Period picker · Range")
-    tap(app, "period.show")
-
-    XCTAssertTrue(hero.waitForLabel("AED 48,811.32"), hero.label)
-    XCTAssertEqual(app.buttons["home.period"].label, "Period, Aug – Oct 2026")
-    XCTAssertTrue(el(app, "home.hero.months").exists)
-    XCTAssertTrue(el(app, "home.aboutNow.nextBill").exists)
-    XCTAssertFalse(el(app, "widget.budgetPace").exists)
-    attach(app, "Home · Last 3 months")
-    try audit(app)
-
-    tap(app, "home.period", opening: "period.sheet")
-    tap(app, "period.preset.lastMonth")
-    tap(app, "period.show")
-    XCTAssertTrue(hero.waitForLabel("AED 18,412.60"), hero.label)
-    XCTAssertTrue(app.staticTexts["September"].exists)
-    XCTAssertTrue(el(app, "widget.budgetPace").exists)
-    attach(app, "Home · September")
-    try audit(app)
-
-    tap(app, "home.backToThisMonth")
-    XCTAssertTrue(hero.waitForLabel("AED 11,115.62"), hero.label)
-    XCTAssertTrue(app.staticTexts["Your widgets"].exists)
-  }
-
-  @MainActor
-  func testNotCountedNamesTheProjectAndOpensIt() throws {
-    let app = launch(scenario: "maya", motion: "off")
-    XCTAssertTrue(el(app, "home.hero.left").waitForLabel("AED 11,115.62"))
-    XCTAssertFalse(el(app, "home.hero.notCounted").exists)
-    tap(app, "home.period", opening: "period.sheet")
-    tap(app, "period.preset.lastMonth")
-    tap(app, "period.show")
-    let line = app.buttons["home.hero.notCounted"]
-    XCTAssertTrue(line.waitForExistence(timeout: uiWait))
-    XCTAssertEqual(line.label, "Not counted: AED 4,860.00 on Japan trip")
-    attach(app, "Home · September · Not counted")
-    try audit(app)
-    line.tap()
-    XCTAssertTrue(el(app, "project.hero").waitForExistence(timeout: uiWait))
-    XCTAssertEqual(app.tabBars.firstMatch.buttons["Projects"].isSelected, true)
   }
 
   @MainActor
@@ -80,212 +20,19 @@ final class HomePeriodTests: XCTestCase {
     let line = app.buttons["home.hero.notCounted"]
     XCTAssertTrue(line.waitForExistence(timeout: uiWait))
     XCTAssertTrue(reveal(app, line))
-    XCTAssertEqual(line.label, "Not counted: AED 4,860.00 on Japan trip")
+    XCTAssertEqual(line.label, "Not counted: 4,860 dirhams on Japan trip")
     attach(app, "AX3 · Home · Not counted")
     try audit(app, atLargeText: true)
     line.tap()
     XCTAssertTrue(el(app, "project.hero").waitForExistence(timeout: uiWait))
-  }
+    XCTAssertTrue(app.tabBars.firstMatch.buttons["Projects"].isSelected)
 
-  @MainActor
-  func testAPastMonthKeepsTheBadgeOnTheWholeQueueAndTheBellLeavesItToReview() throws {
-    let app = launch(scenario: "mayaRange", motion: "off")
-    tap(app, "home.period", opening: "period.sheet")
-    tap(app, "period.preset.lastMonth")
-    tap(app, "period.show")
-    XCTAssertTrue(app.buttons["home.period"].waitForLabel("Period, September 2026"))
-
-    let bell = app.buttons["header.notifications"].firstMatch
-    XCTAssertEqual(bell.label, "Notifications, 3 need a look")
-    bell.tap()
-    XCTAssertTrue(el(app, "bell.row.bill.axa").waitForExistence(timeout: uiWait))
-    XCTAssertFalse(el(app, "bell.row.review").exists)
-    attach(app, "Bell · September chosen")
-    el(app, "bell.close").tap()
-    XCTAssertTrue(el(app, "bell.sheet").waitForNonExistence(timeout: uiWait))
-
-    let tab = app.tabBars.firstMatch.buttons["Review"]
-    XCTAssertTrue("\(tab.label) \(tab.value as? String ?? "")".contains("9"), "\(tab.label) \(String(describing: tab.value))")
-    tab.tap()
-    let position = el(app, "review.position")
-    XCTAssertTrue(position.waitForLabel("1 of 1"), position.label)
-    XCTAssertEqual(app.buttons["review.period"].label, "Period, September 2026")
-    XCTAssertTrue(el(app, "review.merchant").label.contains("Steam"), el(app, "review.merchant").label)
-    attach(app, "Review · September chosen")
-    try audit(app)
-
-    XCTAssertEqual(bell.label, "Notifications")
-  }
-
-  @MainActor
-  func testAllTimeShowsEveryMonthWithoutABudget() throws {
-    let app = launch(scenario: "mayaRange", motion: "off")
-    let hero = el(app, "home.hero.left")
-    XCTAssertTrue(hero.waitForExistence(timeout: uiWait))
-    XCTAssertTrue((hero.value as? String ?? "").contains("planned"), String(describing: hero.value))
-
-    tap(app, "home.period", opening: "period.sheet")
-    let chip = app.buttons["period.preset.allTime"]
-    XCTAssertTrue(chip.exists)
-    XCTAssertFalse(chip.isSelected)
-    chip.tap()
-    XCTAssertTrue(chip.isSelected)
-    XCTAssertFalse(app.buttons["period.preset.thisMonth"].isSelected)
-    let hint = el(app, "period.hint")
-    XCTAssertTrue(hint.label.hasPrefix("Since ") && hint.label.hasSuffix(". Tap a month to start again."), hint.label)
-    XCTAssertEqual(app.buttons["period.show"].label, "Show all time")
-    attach(app, "Home · Period picker · All time")
-    try audit(app, overSheet: true)
-    tap(app, "period.show")
-
-    XCTAssertTrue(app.buttons["home.period"].waitForLabel("Period, All time"))
-    XCTAssertTrue(hero.waitForValue(containing: "spent, all time"), String(describing: hero.value))
-    XCTAssertFalse((hero.value as? String ?? "").contains("planned"))
-    XCTAssertFalse(el(app, "home.hero.months").exists)
-    XCTAssertFalse(el(app, "widget.budgetPace").exists)
-    XCTAssertTrue(el(app, "home.backToThisMonth").exists)
-    let since = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Since ")).firstMatch
-    XCTAssertTrue(since.exists, app.staticTexts.allElementsBoundByIndex.prefix(12).map(\.label).joined(separator: " | "))
-    attach(app, "Home · All time")
-    try audit(app)
-
-    let tabBar = app.tabBars.firstMatch
-    tabBar.buttons["Activity"].tap()
-    XCTAssertTrue(app.buttons["activity.period"].waitForLabel("Period, All time"))
-    XCTAssertTrue(el(app, "activity.count").label.hasSuffix(" · All time"), el(app, "activity.count").label)
-
-    tabBar.buttons["Review"].tap()
-    XCTAssertTrue(app.buttons["review.period"].waitForLabel("Period, All time"))
-    XCTAssertTrue(el(app, "review.position").waitForLabel("1 of 9"))
-
-    tap(app, "review.period", opening: "period.sheet")
-    XCTAssertTrue(app.buttons["period.preset.allTime"].isSelected)
-    el(app, "period.close").tap()
-    XCTAssertTrue(el(app, "period.sheet").waitForNonExistence(timeout: uiWait))
-
-    tabBar.buttons["Home"].tap()
-    tap(app, "home.backToThisMonth")
-    XCTAssertTrue(app.buttons["home.period"].waitForLabel("Period, October 2026"))
-    XCTAssertTrue(hero.waitForValue(containing: "planned"), String(describing: hero.value))
-  }
-
-  @MainActor
-  func testHomesRangeScopesActivityAndReview() throws {
-    let app = launch(scenario: "mayaRange", motion: "off")
-    tap(app, "home.period", opening: "period.sheet")
-    tap(app, "period.month.2026-08")
-    tap(app, "period.month.2026-10")
-    tap(app, "period.show")
-    XCTAssertTrue(app.buttons["home.period"].waitForLabel("Period, Aug – Oct 2026"))
-
-    let tabBar = app.tabBars.firstMatch
-    tabBar.buttons["Activity"].tap()
-    let pill = app.buttons["activity.period"]
-    XCTAssertTrue(pill.waitForExistence(timeout: uiWait))
-    XCTAssertEqual(pill.label, "Period, Aug – Oct 2026")
-    XCTAssertTrue(el(app, "activity.backToThisMonth").exists)
-    XCTAssertTrue(app.buttons["activity.chip.toReview"].label.contains("9"), app.buttons["activity.chip.toReview"].label)
-    attach(app, "Activity · Aug – Oct")
-    try audit(app)
-    let august = el(app, "txn.h-bounce-8")
-    for _ in 0..<40 where !august.exists {
-      app.swipeUp(velocity: .fast)
-    }
-    XCTAssertTrue(august.waitForExistence(timeout: uiWait))
-    XCTAssertTrue(el(app, "txn.h-rent-9").exists || el(app, "txn.h-salary-8").exists)
-
-    tabBar.buttons["Review"].tap()
-    XCTAssertTrue(app.buttons["review.period"].waitForLabel("Period, Aug – Oct 2026"))
-    XCTAssertTrue(el(app, "review.position").waitForLabel("1 of 9"))
-    attach(app, "Review · Aug – Oct")
-
-    tabBar.buttons["Activity"].tap()
-    app.swipeDown(velocity: .fast)
-    for _ in 0..<40 where !el(app, "activity.backToThisMonth").isHittable {
-      app.swipeDown(velocity: .fast)
-    }
-    tap(app, "activity.backToThisMonth")
-    XCTAssertTrue(pill.waitForLabel("Period, October 2026"))
-    XCTAssertTrue(el(app, "activity.count").waitForLabel("26 transactions this month"))
-    tabBar.buttons["Home"].tap()
-    XCTAssertTrue(app.buttons["home.period"].waitForLabel("Period, October 2026"))
-    tabBar.buttons["Review"].tap()
-    XCTAssertTrue(app.buttons["review.period"].waitForLabel("Period, October 2026"))
-    XCTAssertTrue(el(app, "review.position").waitForLabel("1 of 6"))
-  }
-
-  @MainActor
-  func testReviewsPillIsTheAppsPeriod() throws {
-    let app = launch(scenario: "mayaRange", motion: "off")
-    let tabBar = app.tabBars.firstMatch
-    tabBar.buttons["Review"].tap()
-    let pill = app.buttons["review.period"]
-    XCTAssertTrue(pill.waitForExistence(timeout: uiWait))
-    XCTAssertEqual(pill.label, "Period, October 2026")
-    let position = el(app, "review.position")
-    XCTAssertTrue(position.waitForLabel("1 of 6"), position.label)
-
-    tap(app, "review.period", opening: "period.sheet")
-    tap(app, "period.preset.lastMonth")
-    tap(app, "period.show")
-    XCTAssertTrue(pill.waitForLabel("Period, September 2026"))
-    XCTAssertTrue(position.waitForLabel("1 of 1"), position.label)
-    XCTAssertTrue(el(app, "review.merchant").waitForLabel(containing: "Steam"), el(app, "review.merchant").label)
-    let tab = tabBar.buttons["Review"]
-    XCTAssertTrue("\(tab.label) \(tab.value as? String ?? "")".contains("9"), "\(tab.label) \(String(describing: tab.value))")
-    attach(app, "Review · September")
-    try audit(app)
-
-    tap(app, "review.period", opening: "period.sheet")
-    tap(app, "period.month.2026-08")
-    tap(app, "period.month.2026-10")
-    tap(app, "period.show")
-    XCTAssertTrue(pill.waitForLabel("Period, Aug – Oct 2026"))
-    XCTAssertTrue(position.waitForLabel("1 of 9"), position.label)
-    tabBar.buttons["Activity"].tap()
-    XCTAssertTrue(app.buttons["activity.period"].waitForLabel("Period, Aug – Oct 2026"))
-
-    tabBar.buttons["Review"].tap()
-    tap(app, "review.period", opening: "period.sheet")
-    tap(app, "period.month.2026-07")
-    tap(app, "period.show")
-    XCTAssertTrue(pill.waitForLabel("Period, July 2026"))
-    XCTAssertTrue(el(app, "review.done").waitForLabel("All caught up"))
-    XCTAssertEqual(el(app, "review.done.tally").label, "Nothing to sort in July 2026.")
-    XCTAssertEqual(el(app, "review.done.elsewhere").label, "9 more in later months")
-    XCTAssertFalse(position.exists)
-    attach(app, "Review · July · empty")
-    try audit(app)
-    XCTAssertEqual(app.buttons["review.showElsewhere"].label, "Show Jul – Oct 2026")
-    tap(app, "review.showElsewhere")
-    XCTAssertTrue(pill.waitForLabel("Period, Jul – Oct 2026"))
-    XCTAssertTrue(position.waitForLabel("1 of 9"), position.label)
-    tabBar.buttons["Home"].tap()
-    XCTAssertTrue(app.buttons["home.period"].waitForLabel("Period, Jul – Oct 2026"))
-  }
-
-  @MainActor
-  func testReviewsPillAtLargeTextSizes() throws {
-    let app = launch(
-      scenario: "mayaRange", motion: "off",
-      arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
+    // Review's pill is the app's period, and reads at this size.
     app.tabBars.firstMatch.buttons["Review"].tap()
     let pill = app.buttons["review.period"]
-    XCTAssertTrue(pill.waitForExistence(timeout: 15))
-    tap(app, "review.period", opening: "period.sheet")
-    tap(app, "period.preset.lastMonth")
-    tap(app, "period.show")
-    XCTAssertTrue(pill.waitForLabel("Period, September 2026"))
-    XCTAssertTrue(el(app, "review.card").waitForExistence(timeout: uiWait))
+    XCTAssertTrue(pill.waitForExistence(timeout: uiWait))
+    XCTAssertTrue(pill.waitForLabel("Period, September 2026"), pill.label)
     attach(app, "AX3 · Review · September")
     try audit(app, atLargeText: true)
-  }
-}
-
-extension XCUIElement {
-  fileprivate func waitForValue(containing text: String, timeout: TimeInterval = uiWait) -> Bool {
-    let predicate = NSPredicate(format: "value CONTAINS %@", text)
-    return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: self)], timeout: timeout)
-      == .completed
   }
 }

@@ -1,5 +1,7 @@
 import XCTest
 
+/// Recurring's Manage menu and its sheets at the largest text size need the real app. What
+/// Recurring and a bill's page say and do is in HasalaTests/Screens/RecurringScreenContractTests.
 final class RecurringManageUITests: XCTestCase {
   override func setUp() {
     continueAfterFailure = false
@@ -32,142 +34,18 @@ final class RecurringManageUITests: XCTestCase {
     (byID.exists ? byID : byLabel).tap()
   }
 
+  /// The Manage menu is a system menu only XCUITest can open; its other items are checked in
+  /// HasalaTests/Screens/RecurringScreenContractTests by presenting the sheet each one sets.
   @MainActor
-  private func toast(_ app: XCUIApplication, _ title: String, file: StaticString = #filePath, line: UInt = #line) {
-    XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: uiWait), "no toast \(title)", file: file, line: line)
-  }
-
-  @MainActor
-  func testAddAnItemFromAPaymentAndLinkIt() throws {
-    let app = launchRecurring()
-    tap(app, "bills.add", opening: "bills.add.fromPayment")
-    try audit(app, overSheet: true)
-    attach(app, "Add recurring")
-    tap(app, "bills.add.fromPayment", opening: "bills.recent.apple")
-    attach(app, "Start from a payment")
-    tap(app, "bills.recent.apple")
-    let name = el(app, "bills.add.name")
-    XCTAssertTrue(name.waitForExistence(timeout: uiWait))
-    XCTAssertEqual(name.value as? String, "Apple.com")
-    XCTAssertEqual(el(app, "bills.add.amount").value as? String, "14.99")
-    XCTAssertTrue(el(app, "bills.add.category").label.contains("Subscriptions"), el(app, "bills.add.category").label)
-
-    tap(app, "bills.add.next", opening: "bills.past.apple")
-    let past = el(app, "bills.past.apple")
-    XCTAssertFalse(past.isSelected, "a past payment is ticked before a tap")
-    try audit(app, overSheet: true)
-    attach(app, "Past payments")
-    past.tap()
-    XCTAssertTrue(el(app, "Add and link 1 payment").waitForExistence(timeout: uiWait))
-    tap(app, "bills.add.save")
-    toast(app, "Added Apple.com")
-
-    open(app, "bill-manual-1")
-    let linked = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Linked by you'"))
-    XCTAssertTrue(linked.firstMatch.waitForExistence(timeout: uiWait), "the linked payment is not in the history")
-    XCTAssertTrue(el(app, "bills.detail.manage").exists)
-    attach(app, "Apple.com · manual")
-  }
-
-  @MainActor
-  func testIPaidItLinksThePaymentThatIsPicked() throws {
-    let app = launchRecurring()
-    tap(app, "bills.paid.axa", opening: "bills.find.save")
-    let save = el(app, "bills.find.save")
-    XCTAssertFalse(save.isEnabled, "Link payment is on before a payment is picked")
-    XCTAssertTrue(el(app, "bills.find.notListed").isEnabled)
-    let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'bills.past.'"))
-    let first = rows.element(boundBy: 0)
-    let second = rows.element(boundBy: 1)
-    XCTAssertTrue(first.waitForExistence(timeout: uiWait), "no payment is offered for the late bill")
-    XCTAssertTrue(second.exists, "only one payment is offered")
-    try audit(app, overSheet: true)
-    attach(app, "Find the payment")
-    first.tap()
-    second.tap()
-    XCTAssertTrue(second.isSelected && !first.isSelected, "a second pick did not replace the first")
-    XCTAssertTrue(save.isEnabled)
-    tap(app, "bills.find.save")
-    toast(app, "Linked 1 payment")
-    XCTAssertFalse(el(app, "bills.paid.axa").exists, "the bill is still late after its payment was linked")
-
-    open(app, "axa")
-    let linked = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Linked by you'"))
-    XCTAssertTrue(linked.firstMatch.waitForExistence(timeout: uiWait), "the linked payment is not in the history")
-    XCTAssertFalse(el(app, "bills.detail.paid").exists)
-    attach(app, "AXA Insurance · payment linked")
-  }
-
-  @MainActor
-  func testEditAmountPauseAndEnd() throws {
-    let app = launchRecurring()
-    open(app, "netflix")
-
-    manage(app, "bills.manage.editAmount", "Edit amount…")
-    XCTAssertTrue(el(app, "bills.amount.field").waitForExistence(timeout: uiWait))
-    XCTAssertTrue(el(app, "Earlier payments keep their price.").exists)
-    replaceText(app, "bills.amount.field", "63.00")
-    app.toolbars.buttons["Done"].firstMatch.tap()
-    tap(app, "Sun 6 Dec")
-    try audit(app, overSheet: true)
-    attach(app, "Edit amount")
-    tap(app, "bills.amount.save")
-    toast(app, "Netflix amount changed")
-    let banner = el(app, "bills.detail.banner.nextAmount")
-    XCTAssertTrue(banner.waitForExistence(timeout: uiWait))
-    XCTAssertTrue(banner.label.contains("Changes to 63.00 from 6 Dec"), banner.label)
-
-    manage(app, "bills.manage.pause", "Pause…")
-    tap(app, "bills.pause.save")
-    toast(app, "Paused Netflix")
-    XCTAssertTrue(el(app, "bills.detail.banner.paused").waitForExistence(timeout: uiWait))
-    try audit(app)
-    attach(app, "Netflix · Paused")
-    back(app)
-    let paused = el(app, "bills.section.paused")
-    XCTAssertTrue(reveal(app, paused))
-    XCTAssertTrue(el(app, "bill.netflix").label.contains("Paused"), el(app, "bill.netflix").label)
-
-    open(app, "netflix")
-    tap(app, "bills.detail.resume")
-    toast(app, "Resumed Netflix")
-    XCTAssertFalse(el(app, "bills.detail.banner.paused").exists)
-
-    tap(app, "bills.detail.end", opening: "bills.end.save")
-    attach(app, "End Netflix")
-    tap(app, "bills.end.save")
-    toast(app, "Ended Netflix")
-    XCTAssertTrue(el(app, "bills.detail.banner.ended").waitForExistence(timeout: uiWait))
-    tap(app, "bills.detail.reactivate")
-    toast(app, "Tracking Netflix again")
-    XCTAssertTrue(el(app, "bills.detail.end").waitForExistence(timeout: uiWait))
-  }
-
-  @MainActor
-  func testDeleteWithUndoAndEditTheSalary() throws {
+  func testManageMenuAsksBeforeNotABill() throws {
     let app = launchRecurring()
     open(app, "dewa")
     manage(app, "bills.manage.delete", "Not a bill")
     let alert = app.alerts["DEWA is not a bill?"]
     XCTAssertTrue(alert.waitForExistence(timeout: uiWait))
     alert.buttons["Not a bill"].tap()
-    let undo = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Undo'")).firstMatch
-    XCTAssertTrue(undo.waitForExistence(timeout: uiWait), "the toast has no Undo")
-    XCTAssertTrue(app.staticTexts["DEWA is not a bill"].exists)
-    undo.tap()
-    XCTAssertTrue(el(app, "bills.next14").waitForExistence(timeout: uiWait), "the page went back to Recurring")
-    XCTAssertTrue(el(app, "bill.dewa").waitForExistence(timeout: uiWait), "Undo brings DEWA back")
-
-    let salary = el(app, "bill.salary")
-    XCTAssertTrue(reveal(app, salary))
-    salary.tap()
-    XCTAssertTrue(el(app, "bills.salary.amount").waitForExistence(timeout: uiWait))
-    try audit(app, overSheet: true)
-    attach(app, "Salary")
-    replaceText(app, "bills.salary.amount", "26000")
-    tap(app, "bills.salary.save")
-    toast(app, "Income updated")
-    XCTAssertTrue(el(app, "bill.salary").waitForLabel(containing: "26,000.00"), el(app, "bill.salary").label)
+    XCTAssertTrue(el(app, "bills.next14").waitForExistence(timeout: uiWait), "the page did not go back to Recurring")
+    XCTAssertTrue(app.staticTexts["DEWA is not a bill"].waitForExistence(timeout: uiWait))
   }
 
   @MainActor
@@ -190,30 +68,5 @@ final class RecurringManageUITests: XCTestCase {
     tap(app, "bills.add", opening: "bills.add.fromPayment")
     try audit(app, atLargeText: true, overSheet: true)
     attach(app, "AX3 · Add recurring")
-  }
-}
-
-final class ReleaseSurfaceRecurringTests: ReleaseSurfaceTestCase {
-  @MainActor
-  func testRecurringOffersOnlyWhatWorks() throws {
-    let app = launchRelease()
-    app.buttons["header.profile"].firstMatch.tap()
-    XCTAssertTrue(el(app, "profile.name").waitForExistence(timeout: uiWait))
-    tap(app, "profile.bills")
-    XCTAssertTrue(el(app, "bills.next14").waitForExistence(timeout: uiWait))
-    assertPresent(app, ["bills.add"], "Profile › Recurring")
-
-    tap(app, "bills.add", opening: "bills.add.fromPayment")
-    assertNoPlaceholders(app, "Add recurring")
-    tap(app, "bills.add.close")
-
-    tap(app, "bill.netflix")
-    XCTAssertTrue(el(app, "bills.detail.netflix").waitForExistence(timeout: uiWait))
-    assertPresent(app, ["bills.detail.manage", "bills.detail.end"], "Netflix")
-    assertAbsent(app, ["bills.detail.stop", "bills.detail.remind"], "Netflix")
-    tap(app, "bills.detail.manage")
-    XCTAssertTrue(app.buttons["Edit amount…"].waitForExistence(timeout: uiWait))
-    attach(app, "Release · Netflix · Manage")
-    assertNoPlaceholders(app, "Netflix · Manage")
   }
 }

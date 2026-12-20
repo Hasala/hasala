@@ -240,7 +240,7 @@ The Upcoming header of the Recurring page shows the fact "N tracked" in every bu
   remove the link and the toast and not to build the screen (issue #316).
 - The page already lists the upcoming, paused and ended items, so the count needs no
   destination.
-- `ReleaseSurfaceHomeTests` and `ReleaseSurfaceProfileTests` still assert that
+- The `bills` entry in `ReleaseSurfaceAuditTests.hidden` still asserts that
   `bills.allSchedules` is absent. Thus the link cannot come back without a decision.
 
 Applies to: `ios/Hasala/Features/Bills/BillsView.swift` (`BillsView.upcoming`,

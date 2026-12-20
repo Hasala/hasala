@@ -32,67 +32,6 @@ final class OneCardDeckUITests: XCTestCase {
   }
 
   @MainActor
-  func testTheDeckShowsOneCardPerPayment() throws {
-    let app = launch(scenario: "mayaBacklog")
-    openReview(app)
-    XCTAssertTrue(el(app, "review.card").exists)
-    XCTAssertFalse(el(app, "review.sortEach").exists)
-    XCTAssertFalse(el(app, "review.strip.notThis").exists)
-    XCTAssertFalse(el(app, "review.result").exists)
-    attach(app, "Review · Deck · one card per payment")
-    try audit(app)
-  }
-
-  @MainActor
-  func testAlwaysUseOnOneCardFilesTheMerchantsOtherCardsAndUndoBringsThemBack() throws {
-    let app = launchDeck(at: "bl-qasr-4")
-    alwaysUseGroceries(app)
-    let toast = el(app, "toast")
-    XCTAssertTrue(toast.waitForExistence(timeout: uiWait))
-    XCTAssertTrue(app.staticTexts[Self.qasrLine].exists, toast.debugDescription)
-    XCTAssertTrue(el(app, "review.position").waitForLabel("2 of 30"))
-    attach(app, "Review · Deck · undo line after Always use")
-    toast.buttons["Undo"].tap()
-    XCTAssertTrue(el(app, "review.position").waitForLabel("1 of 30"))
-    XCTAssertTrue(el(app, "review.merchant").waitForLabel(containing: "Qasr Corner Store"))
-    try audit(app)
-
-    // The card is back on top, so the same rule can be made again.
-    alwaysUseGroceries(app)
-    XCTAssertTrue(app.staticTexts[Self.qasrLine].waitForExistence(timeout: uiWait))
-    XCTAssertTrue(el(app, "review.position").waitForLabel("2 of 30"))
-    // The next visit deals what still waits: the three Qasr payments are gone.
-    app.tabBars.firstMatch.buttons["Home"].tap()
-    openReviewTab(app)
-    let position = el(app, "review.position")
-    XCTAssertTrue(position.waitForLabel("1 of 27"), position.label)
-    XCTAssertFalse(el(app, "review.merchant").label.contains("Qasr Corner Store"), el(app, "review.merchant").label)
-  }
-
-  @MainActor
-  func testSortedForYouListsTheBatchAndUndoAllPutsItBack() throws {
-    let app = launchDeck(at: "bl-qasr-4")
-    alwaysUseGroceries(app)
-    XCTAssertTrue(app.staticTexts[Self.qasrLine].waitForExistence(timeout: uiWait))
-
-    app.tabBars.firstMatch.buttons["Home"].tap()
-    let look = el(app, "home.sortedForYou")
-    XCTAssertTrue(look.waitForExistence(timeout: uiWait))
-    XCTAssertEqual(look.label, "5 payments sorted for you this week. Look.")
-    XCTAssertTrue(scroll(app, toShow: look))
-    look.tap()
-    let undoAll = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sortedForYou.undoAll.'")).firstMatch
-    XCTAssertTrue(undoAll.waitForExistence(timeout: uiWait))
-    XCTAssertEqual(undoAll.label, "Undo all 5")
-    let stopRule = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'sortedForYou.stopRule.'")).firstMatch
-    XCTAssertTrue(stopRule.exists)
-    attach(app, "Home · Sorted for you")
-    try audit(app)
-    undoAll.tap()
-    XCTAssertTrue(el(app, "sortedForYou.empty").waitForExistence(timeout: uiWait))
-  }
-
-  @MainActor
   func testTheUndoLineAndSortedForYouReadAtTheLargestTextSizes() throws {
     let app = launchDeck(at: "bl-qasr-4", arguments: Self.largeText)
     alwaysUseGroceries(app)

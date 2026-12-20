@@ -1,5 +1,8 @@
 import XCTest
 
+/// Release flows that need the real app: the tab bar, typing into search, and a launch argument
+/// only the app process reads. What each screen shows or hides is checked in-process by
+/// HasalaTests/ReleaseSurfaceAuditTests, run by ios/scripts/test-release-surface.sh.
 final class ReleaseSurfaceTests: ReleaseSurfaceTestCase {
   @MainActor
   func testTheTabBarShowsOnlyWhatWorks() throws {
@@ -10,8 +13,6 @@ final class ReleaseSurfaceTests: ReleaseSurfaceTestCase {
       XCTAssertTrue(tabBar.buttons[tab].exists, "no \(tab) tab")
     }
     XCTAssertFalse(tabBar.buttons["Plan"].exists, "Plan is in the tab bar")
-    assertNoPlaceholders(app, "Home")
-    assertPersonalAccountsOnly(app, "Home")
   }
 
   @MainActor
@@ -19,7 +20,6 @@ final class ReleaseSurfaceTests: ReleaseSurfaceTestCase {
     let app = launchRelease()
     app.buttons["header.search"].firstMatch.tap()
     assertPresent(app, ["search.placeholder", "search.ask.dining", "search.ask.rent", "search.ask.carrefour"], "Search")
-    assertNoPlaceholders(app, "Search")
 
     let field = app.searchFields.firstMatch
     XCTAssertTrue(field.waitForExistence(timeout: uiWait))
@@ -28,7 +28,6 @@ final class ReleaseSurfaceTests: ReleaseSurfaceTestCase {
     XCTAssertTrue(result.waitForExistence(timeout: uiWait), "carre found no Carrefour")
     XCTAssertTrue(el(app, "search.top").exists)
     XCTAssertFalse(el(app, "search.placeholder").exists)
-    assertNoPlaceholders(app, "Search results")
 
     result.tap()
     XCTAssertTrue(el(app, "txn.merchant").waitForLabel("Carrefour"))
@@ -47,6 +46,17 @@ final class ReleaseSurfaceTests: ReleaseSurfaceTestCase {
       XCTAssertTrue(el(app, "search.txn.carrefour").exists, "the names in the question found nothing")
     }
     attach(app, answered ? "Search · Release · answered" : "Search · Release · keyword fallback")
-    assertNoPlaceholders(app, "Search question")
+  }
+
+  /// `-HasalaLockedTexts` is read from the app's own arguments, so this stays a UI test.
+  @MainActor
+  func testTheNoticeAfterUnlock() throws {
+    let app = launch(scenario: "textsWorking", release: true, arguments: ["-HasalaLockedTexts", "1"])
+    let alert = app.alerts["Bank texts while locked"]
+    XCTAssertTrue(alert.waitForExistence(timeout: 30), "the notice did not show")
+    XCTAssertEqual(
+      alert.staticTexts.matching(NSPredicate(format: "label CONTAINS '1 text that looks like a payment arrived'")).count, 1)
+    alert.buttons["OK"].tap()
+    XCTAssertTrue(el(app, "home.hero.left").waitForExistence(timeout: 15), "Home did not appear")
   }
 }

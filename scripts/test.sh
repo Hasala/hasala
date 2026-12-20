@@ -141,12 +141,14 @@ run_tla() {
 		cd "$ROOT/spec"
 		meta="$(mktemp -d "${TMPDIR:-/tmp}/hasala-tlc.XXXXXX")"
 		trap 'rm -rf "$meta"' EXIT
-		out="$(tlc -deadlock -workers auto -config sync/Sync.cfg -metadir "$meta" sync/Sync.tla 2>&1)" || true
-		if ! grep -q "Model checking completed. No error has been found." <<<"$out"; then
-			echo "$out" | tail -60
-			exit 1
-		fi
-		grep -E "distinct states found, 0 states left" <<<"$out" | tail -1
+		for cfg in Sync Restore; do
+			out="$(tlc -deadlock -workers auto -config "sync/$cfg.cfg" -metadir "$meta/$cfg" sync/Sync.tla 2>&1)" || true
+			if ! grep -q "Model checking completed. No error has been found." <<<"$out"; then
+				echo "$out" | tail -60
+				exit 1
+			fi
+			echo "$cfg: $(grep -E "distinct states found, 0 states left" <<<"$out" | tail -1)"
+		done
 	)
 }
 

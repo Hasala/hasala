@@ -117,7 +117,7 @@ public actor SyncEngine {
     uploadRefusedThisRun = false
     do {
       try resumeAfterLatch(trigger)
-      await recordLogGenerationIfUnknown()
+      try await checkLogGeneration()
       set(.reconciling)
       let hasInflight = !(try context.storeCall { () throws(StoreError) in try context.store.inflight() }).isEmpty
       if hasInflight {
@@ -194,11 +194,21 @@ public actor SyncEngine {
     status.latch = nil
   }
 
-  private func recordLogGenerationIfUnknown() async {
-    guard let state = try? context.store.syncState(), state.logGeneration == nil,
+  /// Every sync compares the server's log generation with the one this phone
+  /// recorded. A restore from backup bumps it, and a phone that only reads, or
+  /// whose last upload was confirmed before the restore, would otherwise never
+  /// notice: its cursor would sit past the restored log and skip rows that
+  /// reuse the lost seqs. The TLA+ model in spec/sync (RestoreFixed.cfg) checks
+  /// that this one comparison is enough.
+  private func checkLogGeneration() async throws(SyncStop) {
+    guard let state = try? context.store.syncState(),
       let generation = try? await context.client.meta().log_generation, generation >= 1
     else { return }
-    try? context.store.recordLogGenerationIfUnknown(generation)
+    guard let stored = state.logGeneration else {
+      try? context.store.recordLogGenerationIfUnknown(generation)
+      return
+    }
+    if stored != generation { throw .halted(.serverRestored) }
   }
 
   private func latchAware(_ push: () async throws(SyncStop) -> PushSummary) async throws(SyncStop) -> PushSummary {

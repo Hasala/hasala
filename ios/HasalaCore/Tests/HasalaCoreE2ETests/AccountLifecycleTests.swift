@@ -137,13 +137,13 @@ struct AccountLifecycleTests {
     #expect(try ctx.store.syncState().logGeneration == 1)
   }
 
-  @Test("a recorded generation is never replaced by a later one")
+  @Test("a recorded generation is never replaced by a later one: the next sync halts as server_restored")
   func recordedGenerationStays() async throws {
     let w = World()
     let (_, _, ctx) = try await w.passwordAccount(w.phone("a"))
     #expect(try ctx.store.syncState().logGeneration == 1)
     w.server.setLogGeneration(5)
-    #expect(await SyncEngine(context: ctx).run(.launch).stop == nil)
+    #expect(await SyncEngine(context: ctx).run(.launch).stop == .halted(.serverRestored))
     #expect(try ctx.store.syncState().logGeneration == 1)
   }
 

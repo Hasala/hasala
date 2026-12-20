@@ -301,6 +301,21 @@ struct SyncTests {
     #expect(try b.store.wireRowCount() == 1)
   }
 
+  @Test("a phone that only reads notices a restore on its next sync, even when nothing it reads looks wrong")
+  func readOnlyPhoneNoticesRestore() async throws {
+    let (w, a, b) = try await twoPhones()
+    try enqueue(a, [op(1), op(2)])
+    #expect(await SyncEngine(context: a).run(.authored).stop == nil)
+    #expect(await SyncEngine(context: b).run(.launch).stop == nil)
+    #expect(try b.store.syncState().logGeneration == 1)
+
+    w.server.loseLogTail(user: a.userID, after: 0)
+    w.server.setLogGeneration(2)
+    try enqueue(a, [op(3)])
+    #expect(await SyncEngine(context: b).run(.foreground).stop == .halted(.serverRestored))
+    #expect(try b.store.wireRowCount() == 1)
+  }
+
   @Test("§5.5's table: 401, 403 writer_revoked, 413 account_full, plaintext_refused, 426, chain_break")
   func responseTable() async throws {
     let (w, a, _) = try await twoPhones()

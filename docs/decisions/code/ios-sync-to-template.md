@@ -301,10 +301,17 @@ generation now differs from the stored one, the halt is `serverRestored`, not `t
 
 The reason: after a restore the server's log is shorter than the log that the devices
 read, and this looks exactly like a rollback attack. The generation tells the two apart, so
-the person gets the correct wall. The two conditions are necessary together. A changed
-generation with no chain condition is not a halt.
+the person gets the correct wall.
 
-Applies to: `ios/HasalaCore/Sources/HasalaCore/Sync/SyncEngine.swift` (`restoredOr`),
+A changed generation with no chain condition is also `serverRestored`: every sync compares
+the generation with the stored one before it pulls (`checkLogGeneration`). Without that, a
+phone that only reads, or whose last upload was confirmed before the restore, never meets a
+chain condition. Its cursor sits past the restored log, so it skips the rows that reuse the
+lost seqs, and the ops it holds that the server lost reach no other phone. The TLA+ model in
+`spec/sync` found this (`Restore.cfg`).
+
+Applies to: `ios/HasalaCore/Sources/HasalaCore/Sync/SyncEngine.swift` (`restoredOr`,
+`checkLogGeneration`),
 `ios/HasalaCore/Sources/HasalaCore/Sync/SyncStatus.swift` (`HaltKind.serverRestored`).
 
 ## A page is folded on a copy before it is stored

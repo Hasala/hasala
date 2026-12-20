@@ -37,21 +37,21 @@ The model mirrors `Sync/Pusher.swift`, `Sync/Puller.swift`,
 against its own spec in `server/internal/oplog/spec_test.go`. Change the model
 when the protocol changes.
 
-## Server restore (open)
+## Server restore
 
-`Restore.cfg` restores the server from a backup once, with today's code. TLC
-finds a phone that never notices. Today the phone reads the log generation
-only once sync has already stopped on a chain break (`SyncEngine.restoredOr`).
-These phones keep running with a cursor past the restored log:
+`Restore.cfg` restores the server from a backup once. Each sync compares the
+generation from `GET /v1/meta` with the stored one and stops with
+`serverRestored` when it moved (`SyncEngine.checkLogGeneration`). TLC checks
+that every phone then notices the restore (`RestoreIsNoticed`).
+
+This model found the gap that check closes. The phone used to read the
+generation only once sync had already stopped on a chain break. These phones
+kept running with a cursor past the restored log:
 
 - a phone whose last upload was confirmed before the restore and that writes
   nothing more;
 - a phone that only reads.
 
-Rows that later reuse the lost seqs are skipped on these phones, and the ops
-they hold that the server lost reach no other phone.
-
-`RestoreFixed.cfg` checks the proposed fix: every sync compares the
-generation from `GET /v1/meta` with the stored one and stops with
-`serverRestored` when it moved. With that, every phone notices. The test run
-checks only `Sync.cfg` until the fix lands.
+Rows that later reused the lost seqs were skipped on these phones, and the ops
+they held that the server lost reached no other phone. Set
+`GenerationCheckedEverySync = FALSE` in `Restore.cfg` to see TLC find it.

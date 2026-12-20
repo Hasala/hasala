@@ -7,7 +7,7 @@ public struct Draws {
   private var rng: SplitMix64
   public private(set) var made: [UInt64] = []
 
-  init(seed: UInt64) {
+  public init(seed: UInt64) {
     rng = SplitMix64(seed: seed)
   }
 
@@ -162,6 +162,47 @@ public func forAll<T>(
         var replay = Draws(replay: candidate)
         let v = gen.run(&replay)
         if simpler(replay.made, than: choices), let p = failure(v) {
+          choices = replay.made
+          best = v
+          problem = p
+          improved = true
+          break
+        }
+      }
+    }
+    throw PropertyFailure(value: String(describing: best), problem: problem, seed: s, tries: i + 1)
+  }
+}
+
+/// `forAll` for a rule that has to wait, such as one that writes through a store and
+/// reloads it. Same generation and shrinking.
+public func forAll<T>(
+  _ gen: Gen<T>, count: Int = 50, seed: UInt64? = nil,
+  isolation: isolated (any Actor)? = #isolation,
+  _ rule: nonisolated(nonsending) (T) async throws -> Bool
+) async throws {
+  let base = SpecBudget.seed ?? seed ?? 0x5EED_0001
+  nonisolated(nonsending) func failure(_ value: T) async -> String? {
+    do { return try await rule(value) ? nil : "the rule is false" } catch { return "\(error)" }
+  }
+  for i in 0..<(count * SpecBudget.scale) {
+    let s = base &+ UInt64(i)
+    var draws = Draws(seed: s)
+    let value = gen.run(&draws)
+    guard var problem = await failure(value) else { continue }
+    var choices = draws.made
+    var best = value
+    var improved = true
+    var budget = 2_000
+    while improved, budget > 0 {
+      improved = false
+      for candidate in shrinks(of: choices) {
+        budget -= 1
+        if budget <= 0 { break }
+        var replay = Draws(replay: candidate)
+        let v = gen.run(&replay)
+        guard simpler(replay.made, than: choices) else { continue }
+        if let p = await failure(v) {
           choices = replay.made
           best = v
           problem = p

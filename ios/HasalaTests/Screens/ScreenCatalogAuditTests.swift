@@ -191,8 +191,9 @@ struct ScreenCatalogAuditTests {
     "review.undoLine": ["review.period", "review.position"],
     "search": ["search.placeholder", "search.ask.dining"],
     "search.results": ["search.top", "search.txn.carrefour"],
-    "search.ask": ["search.ask.thinking", "search.close"],
-    "search.ask.coffee": ["search.ask.thinking", "search.close"],
+    // "Thinking" shows for well under a second; the audit looks after the screen settles.
+    "search.ask": ["search.answer", "search.answer.seeAll"],
+    "search.ask.coffee": ["search.answer", "search.answer.matched"],
     "search.ask.ready": ["search.placeholder", "search.ask.dining"],
     "search.ask.arabic": ["search.shownFor", "search.top"],
     "plan": ["plan.readyToAssign", "plan.assign"],
@@ -304,11 +305,13 @@ struct ScreenCatalogAuditTests {
       }
       let unnamed = app.screen.everything.filter { $0.isButton && $0.label.trimmingCharacters(in: .whitespaces).isEmpty }
       if !unnamed.isEmpty {
-        // review.unread.add: the add sheet over the unread-mail list reads one button with no
-        // name. Not yet traced to its view; kept visible as a known issue rather than exempted.
-        withKnownIssue("an unnamed button on review.unread.add", isIntermittent: true) {
+        // A compact system DatePicker reads, in-process, one inner button with no name right after
+        // its date (review.unread.add and every investments entry sheet). Kept visible as a known
+        // issue on screens that hold a date picker, rather than exempted.
+        let hasDatePicker = app.screen.everything.contains { $0.label == "Date Picker" }
+        withKnownIssue("an unnamed inner button of the system date picker", isIntermittent: true) {
           Issue.record("\(screen.id) has \(unnamed.count) control(s) VoiceOver reads with no name: \(unnamed)")
-        } when: { screen.id == "review.unread.add" }
+        } when: { hasDatePicker && unnamed.count == 1 }
       }
       for (empty, allowed) in Self.empties where app.exists(empty) && !allowed(app.state) {
         Issue.record("\(screen.id) shows \(empty) while the ledger holds \(app.state.txns.count) transactions")

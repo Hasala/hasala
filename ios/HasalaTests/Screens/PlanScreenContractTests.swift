@@ -49,7 +49,7 @@ struct PlanScreenContractTests {
     #expect(await app.wait(label: "budget.save", "Set to AED 1,800"))
     #expect(app.label("budget.consequence") == "Ready to assign becomes 800 dirhams")
     for _ in 0..<5 { #expect(await app.tap(label: "Add 200")) }
-    #expect(await app.wait(label: "budget.consequence", "Ready to assign becomes \u{2212}200 dirhams"))
+    #expect(await app.wait(label: "budget.consequence", "Ready to assign becomes minus 200 dirhams"))
     for _ in 0..<10 { #expect(await app.tap(label: "Less")) }
     #expect(await app.wait(label: "budget.save", "Set to AED 1,800"))
     #expect(await app.tap("budget.save"))

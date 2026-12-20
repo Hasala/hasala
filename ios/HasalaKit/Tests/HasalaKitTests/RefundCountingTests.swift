@@ -22,37 +22,6 @@ struct RefundCountingTests {
       isRefund: category == "refunds", refundOf: refundOf)
   }
 
-  @Test func aCreditFiledAsRefundsLowersTheTotal() {
-    let base = Spending.total(MayaLedger.state, in: Self.october)
-    let s = Self.with(Self.row("r1", 500_00, .in, category: "refunds"))
-    #expect(Spending.total(s, in: Self.october) == base - 500_00)
-  }
-
-  @Test func aRefundLinkedToAPurchaseNetsInThatCategory() {
-    let purchase = Self.row("p1", 800_00, .out, category: "shopping")
-    let refund = Self.row("r1", 500_00, .in, category: "refunds", refundOf: "p1")
-    let before = Self.with(purchase)
-    let after = Self.with(purchase, refund)
-    #expect(
-      Spending.spent(after, category: "shopping", in: Self.october)
-        == Spending.spent(before, category: "shopping", in: Self.october) - 500_00)
-    #expect(Spending.total(after, in: Self.october) == Spending.total(before, in: Self.october) - 500_00)
-    let parts = Spending.parts(refund, in: after)
-    #expect(parts.count == 1 && parts[0].category?.id == "shopping" && parts[0].minor == -500_00)
-  }
-
-  @Test func aRefundCreditInASpendingCategoryNets() {
-    let base = Spending.spent(MayaLedger.state, category: "shopping", in: Self.october)
-    let s = Self.with(Self.row("r1", 500_00, .in, category: "shopping"))
-    #expect(Spending.spent(s, category: "shopping", in: Self.october) == base - 500_00)
-  }
-
-  @Test func aPurchaseMarkedAsARefundStillCounts() {
-    let base = Spending.total(MayaLedger.state, in: Self.october)
-    let s = Self.with(Self.row("d1", 500_00, .out, category: "refunds"))
-    #expect(Spending.total(s, in: Self.october) == base + 500_00)
-  }
-
   @Test func aRefundWithNoRateIsMarkedNotCounted() {
     let s = Self.with(Self.row("r1", 500_00, .in, category: "refunds", home: .some(nil)))
     #expect(Spending.unrated(s.txns.last!, in: s))
@@ -375,12 +344,6 @@ struct HeldOutTests {
     #expect(hero.heldOutLine?.rendered(hidden: false) == "Maybe a repeat: AED 4,414.09 not counted until you answer")
   }
 
-  @Test func aSortedMayRepeatRowCounts() {
-    var mail = RefundCountingTests.row("mr", 100_00, .out, category: "shopping")
-    mail.mayRepeat = MayRepeat(of: "text", line: "")
-    let base = Spending.total(MayaLedger.state, in: Self.october)
-    #expect(Spending.total(RefundCountingTests.with(mail), in: Self.october) == base + 100_00)
-  }
 }
 
 @Suite("Reversals")

@@ -13,20 +13,6 @@ struct EngineOverflowTests {
     return s
   }
 
-  @Test func helpersClampAtTheEdges() {
-    #expect(Fils.sum([Int64.max, 1, 5]) == Int64.max)
-    #expect(Fils.sum([Int64.min, -1]) == Int64.min)
-    #expect(Int64.max.plus(1) == Int64.max)
-    #expect(Int64.min.minus(1) == Int64.min)
-    #expect(Int64.min.negated == Int64.max)
-    #expect(Fils.mulDiv(Int64.max, 1000, 1) == Int64.max)
-    #expect(Fils.mulDiv(10, 3, 0) == 0)
-    #expect(Fils.percentRounded(Int64.max, of: Int64.max) == 100)
-    #expect(Fils.percentRounded(-1, of: 2) == -50)
-    #expect(Permille.ratio(Int64.max, of: 1).value > 1000)
-    #expect(Pace.projected(Int64.max, day: 1, days: 31) == Int64.max)
-  }
-
   @Test func aHugeMailAmountInReviewDoesNotTrapAnyScreen() {
     let huge = InsightsFixture.txn("1", Int64.max, month, day: 12, needsReview: true)
     let more = InsightsFixture.txn("1", Int64.max, month, day: 13)

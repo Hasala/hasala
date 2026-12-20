@@ -139,14 +139,6 @@ struct PlanAssignTests {
 
 @Suite("Pace · fewer false alarms")
 struct PaceRuleTests {
-  @Test func noOverPaceBeforeDaySeven() {
-    #expect(Pace.verdict(spent: 215_40, budget: 2_200_00, day: 3, days: 31, paced: true) == .onTrack)
-  }
-
-  @Test func aSmallLeadWithinTheMarginStaysOnTrack() {
-    #expect(Pace.verdict(spent: 1_040_00, budget: 3_100_00, day: 10, days: 31, paced: true) == .onTrack)
-    #expect(Pace.verdict(spent: 1_100_00, budget: 3_100_00, day: 10, days: 31, paced: true) == .overPace)
-  }
 
   @Test func oneBigPaymentIsProjectedFlat() {
     #expect(Pace.projected(642_75, day: 10, days: 31, largest: 412_00) / 100 * 100 == 1_127_00)

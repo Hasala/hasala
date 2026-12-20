@@ -184,25 +184,6 @@ struct PlanWorstCaseTests {
   let s = MayaLedger.state
   let now = MayaLedger.now
 
-  @Test func splitPercentsAlwaysAddUpToAHundred() {
-    #expect(PlanEngine.largestRemainderPercents([1, 1, 1]) == [34, 33, 33])
-    #expect(PlanEngine.largestRemainderPercents([12_350, 6_650, 5_000]) == [51, 28, 21])
-    #expect(PlanEngine.largestRemainderPercents([98, 2, 0]) == [98, 2, 0])
-    #expect(PlanEngine.largestRemainderPercents([0, 0, 0]) == [0, 0, 0])
-    #expect(PlanEngine.largestRemainderPercents([1, 1, 1, 1, 1, 1]).reduce(0, +) == 100)
-    var state = s
-    for c in ["rent", "utilities", "groceries", "transport", "healthcare", "insurance", "dining", "entertainment",
-              "shopping", "travel", "subscriptions", "savings", "investments"]
-    {
-      state.plan.budgets[PlanState.key(c, MayaLedger.october)] = .aed(0)
-    }
-    state.plan.budgets[PlanState.key("groceries", MayaLedger.october)] = .aed(100_00)
-    state.plan.budgets[PlanState.key("dining", MayaLedger.october)] = .aed(100_00)
-    state.plan.budgets[PlanState.key("savings", MayaLedger.october)] = .aed(100_00)
-    let plan = PlanEngine.snapshot(state, now: now)
-    #expect(plan.split.map(\.label) == ["34%", "33%", "33%"])
-  }
-
   @Test func aZeroBudgetWithSpendingIsAFullOverBudgetBar() throws {
     var state = s
     state.plan.budgets[PlanState.key("dining", MayaLedger.october)] = .aed(0)

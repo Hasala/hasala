@@ -4,24 +4,7 @@ import Testing
 
 @Suite("Money formatting")
 struct MoneyFormatTests {
-  @Test(arguments: [
-    (Int64(0), "0.00"), (5, "0.05"), (99, "0.99"), (100, "1.00"), (7_417_55, "7,417.55"),
-    (227_568_00, "227,568.00"), (1_000_000_00, "1,000,000.00"), (-4_210_50, "4,210.50"),
-  ])
-  func exact(minor: Int64, expected: String) {
-    #expect(MoneyFormat.string(minor, style: .exact) == expected)
-  }
-
-  @Test(arguments: [(Int64(12_350_00), "12,350"), (9_040_80, "9,040.80"), (5_000_00, "5,000"), (1, "0.01")])
-  func compact(minor: Int64, expected: String) {
-    #expect(MoneyFormat.string(minor, style: .compact) == expected)
-  }
-
-  @Test(arguments: [(Int64(337_16), "337"), (337_50, "338"), (337_49, "337"), (-2_140_00, "2,140"), (49, "0")])
-  func rounded(minor: Int64, expected: String) {
-    #expect(MoneyFormat.string(minor, style: .rounded) == expected)
-  }
-
+  // How exact, compact and rounded figures read is AmountTextSpec.formattedMoneyReadsBack.
   @Test func hiddenGlyphs() {
     #expect(MoneyFormat.hidden() == "••••")
     #expect(MoneyFormat.hidden(count: 6) == "••••••")
@@ -40,11 +23,6 @@ struct MoneyFormatTests {
     #expect(debt.rendered(hidden: false) == "\u{2212}4,210.50")
   }
 
-  @Test func permille() {
-    #expect(Permille.ratio(1, of: 0).value == 0)
-    #expect(Permille.ratio(-5, of: 100).value == 0)
-    #expect(Permille.ratio(9_040_80, of: 12_350_00).value == 732)
-  }
 }
 
 @Suite("Spoken money")

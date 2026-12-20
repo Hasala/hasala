@@ -26,33 +26,7 @@ struct MoneyTotalsTests {
     GlanceEngine.snapshot(s, now: now, home: HomeEngine.snapshot(s, now: now), amountsHidden: false)
   }
 
-  func tile(_ s: LedgerState, _ label: String) -> Int64 {
-    HomeEngine.hero(s, now: now, plan: PlanEngine.snapshot(s, now: now)).tiles.first { $0.label == label }!.value.minor
-  }
-
-  func diningLeft(_ s: LedgerState) -> Int64 {
-    glance(s).categories.first { $0.id == "dining" }!.left.minor
-  }
-
-  @Test func aForeignRowCountsItsHomeAmountInEveryAggregate() {
-    let base = MayaLedger.state
-    let s = Self.maya(with: Self.txn("usd", Money(minor: 25_00, currency: "USD"), home: .some(91_81)))
-    #expect(Spending.spent(s, category: "dining", in: october) - Spending.spent(base, category: "dining", in: october) == 91_81)
-    #expect(tile(s, "Wants") - tile(base, "Wants") == 91_81)
-    #expect(diningLeft(base) - diningLeft(s) == 91_81)
-    #expect(Spending.total(s, in: october) - Spending.total(base, in: october) == 91_81)
-  }
-
-  @Test func aForeignRowWithNoHomeAmountIsCountedNowhere() {
-    let base = MayaLedger.state
-    let s = Self.maya(with: Self.txn("eur", Money(minor: 40_00, currency: "EUR"), home: .some(nil)))
-    #expect(Spending.total(s, in: october) == Spending.total(base, in: october))
-    #expect(Spending.spent(s, category: "dining", in: october) == Spending.spent(base, category: "dining", in: october))
-    #expect(tile(s, "Wants") == tile(base, "Wants"))
-    #expect(diningLeft(s) == diningLeft(base))
-    let row = glance(s).today!.rows.first { $0.id == "t.eur" }!
-    #expect(row.notCounted)
-  }
+  // How rows add up on every screen is MoneyTotalsSpec; these pin signs, wording and the CSV.
 
   @Test func foreignBalancesAndBillsWithNoRateStayOutOfHomeTotals() {
     var s = MayaLedger.state
@@ -80,53 +54,6 @@ struct MoneyTotalsTests {
       == [nil, nil])
   }
 
-  @Test func aSplitRefundReducesSpending() {
-    let base = MayaLedger.state
-    let refund = Self.txn("refund", .aed(30_00), direction: .in, splits: [
-      SplitLine(id: 0, categoryID: "groceries", amount: .aed(20_00)),
-      SplitLine(id: 1, categoryID: "dining", amount: .aed(10_00)),
-    ], isRefund: true)
-    let s = Self.maya(with: refund)
-    #expect(refund.lines.map(\.minor) == [-20_00, -10_00])
-    #expect(Spending.total(s, in: october) - Spending.total(base, in: october) == -30_00)
-    #expect(s.spent("dining", in: october).minor - base.spent("dining", in: october).minor == -10_00)
-    #expect(tile(s, "Needs") - tile(base, "Needs") == -20_00)
-    let insights = { (s: LedgerState) in InsightsEngine.Totals(InsightsEngine.lines(s)) }
-    #expect(insights(s).needs - insights(base).needs == -20_00)
-  }
-
-  @Test func aSplitPurchaseStillAddsToSpending() {
-    let base = MayaLedger.state
-    let s = Self.maya(with: Self.txn("buy", .aed(30_00), splits: [
-      SplitLine(id: 0, categoryID: "groceries", amount: .aed(20_00)),
-      SplitLine(id: 1, categoryID: "dining", amount: .aed(10_00)),
-    ]))
-    #expect(Spending.total(s, in: october) - Spending.total(base, in: october) == 30_00)
-  }
-
-  @Test func inReviewSpendingCountsOnHomeAndInWidgets() {
-    let base = MayaLedger.state
-    let s = Self.maya(with: Self.txn("review", .aed(50_00), needsReview: true))
-    #expect(Spending.total(s, in: october) - Spending.total(base, in: october) == 50_00)
-    #expect(Spending.spent(s, category: "dining", in: october) - Spending.spent(base, category: "dining", in: october)
-      == 50_00)
-    #expect(tile(s, "Wants") - tile(base, "Wants") == 50_00)
-    #expect(diningLeft(base) - diningLeft(s) == 50_00)
-    #expect(glance(s).today!.rows.contains { $0.id == "t.review" })
-  }
-
-  @Test func inReviewSpendingCountsInThePlan() {
-    let base = MayaLedger.state
-    let s = Self.maya(with: Self.txn("review", .aed(50_00), needsReview: true))
-    func plan(_ s: LedgerState) -> PlanSnapshot { PlanEngine.snapshot(s, now: now) }
-    func wants(_ s: LedgerState) -> PlanSection { plan(s).sections.first { $0.bucket == .wants }! }
-    func dining(_ s: LedgerState) -> PlanRowModel { wants(s).rows.first { $0.id == "dining" }! }
-    #expect(s.spent("dining", in: october).minor - base.spent("dining", in: october).minor == 50_00)
-    #expect(dining(s).spent.minor - dining(base).spent.minor == 50_00)
-    #expect(wants(base).left.minor - wants(s).left.minor == 50_00)
-    #expect(s.spent("dining", in: october).minor == Spending.spent(s, category: "dining", in: october))
-  }
-
   @Test func theReviewLineDoesNotSayTheAmountIsLeftOut() {
     let n = NotificationsEngine.snapshot(MayaLedger.state, now: now)
     let line = n.needsALook.first { $0.id == "review" }!.line.rendered(hidden: false)
@@ -151,13 +78,6 @@ struct MoneyTotalsTests {
     s.accounts = [Account(id: "card", name: "Card", shortName: "Card", kind: .credit, balance: .aed(-500_00))]
     #expect(glance(s).netWorth!.total == .aed(-500_00))
     #expect(AccountsEngine.snapshot(s, now: now).netWorth == .aed(-500_00))
-  }
-
-  @Test func aMonthOfRefundsIsANegativeTotal() {
-    var s = MayaLedger.state
-    s.txns.removeAll { $0.postedAt.date.yearMonth == october }
-    s.txns.append(Self.txn("refund", .aed(50_00), direction: .in, isRefund: true))
-    #expect(HomeEngine.hero(s, now: now, plan: PlanEngine.snapshot(s, now: now)).spent == .aed(-50_00))
   }
 
   @Test func theCSVHasTheOriginalAmountAndTheHomeAmount() {

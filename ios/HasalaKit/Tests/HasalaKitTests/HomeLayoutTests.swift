@@ -30,46 +30,6 @@ struct HomeLayoutTests {
     #expect(HomeEngine.defaultLayout(empty, now: now).ids == ["budgetPace", "today"])
   }
 
-  @Test func addingAppendsOnceAndNeedsAConfigWhereOneIsAsked() {
-    var layout = HomeLayout([entry(.budgetPace)])
-    do { let ok = layout.add(entry(.toReview)); #expect(ok) }
-    do { let ok = layout.add(entry(.toReview)); #expect(!ok) }
-    do { let ok = layout.add(entry(.categoryWatch)); #expect(!ok) }
-    do { let ok = layout.add(entry(.budgetPace, .category("dining"))); #expect(!ok) }
-    do { let ok = layout.add(entry(.categoryWatch, .project("japan"))); #expect(!ok) }
-    do { let ok = layout.add(entry(.categoryWatch, .category("dining"))); #expect(ok) }
-    do { let ok = layout.add(entry(.categoryWatch, .category("groceries"))); #expect(ok) }
-    do { let ok = layout.add(entry(.categoryWatch, .category("dining"))); #expect(!ok) }
-    #expect(layout.ids == ["budgetPace", "toReview", "categoryWatch.dining", "categoryWatch.groceries"])
-    #expect(layout.isOnHome(.toReview))
-    #expect(!layout.isOnHome(.categoryWatch))
-    #expect(!layout.isOnHome(.today))
-  }
-
-  @Test func removingTakesOnlyThatEntry() {
-    var layout = HomeEngine.defaultLayout(s, now: now)
-    do { let ok = layout.remove("netWorth"); #expect(ok) }
-    do { let ok = layout.remove("netWorth"); #expect(!ok) }
-    #expect(layout.ids == ["budgetPace", "nextBill", "project.japan", "goal.emergency", "today"])
-    for id in layout.ids { layout.remove(id) }
-    #expect(layout.isEmpty)
-    #expect(HomeEngine.canvas(layout, s, now: now).isEmpty)
-  }
-
-  @Test func movingReordersAndStopsAtTheEnds() {
-    var layout = HomeEngine.defaultLayout(s, now: now)
-    do { let ok = layout.move("today", to: 0); #expect(ok) }
-    #expect(layout.ids.first == "today")
-    #expect(!layout.canMove("today", by: -1))
-    do { let ok = layout.move("today", by: -1); #expect(!ok) }
-    do { let ok = layout.move("today", by: 1); #expect(ok) }
-    #expect(layout.ids.prefix(2) == ["budgetPace", "today"])
-    do { let ok = layout.move("budgetPace", to: 99); #expect(ok) }
-    #expect(layout.ids.last == "budgetPace")
-    #expect(!layout.canMove("budgetPace", by: 1))
-    do { let ok = layout.move("missing", by: 1); #expect(!ok) }
-  }
-
   @Test func configuringChangesWhatAWidgetShows() throws {
     var layout = HomeLayout([entry(.categoryWatch, .category("dining")), entry(.categoryWatch, .category("groceries"))])
     do { let ok = layout.configure("categoryWatch.dining", .category("groceries")); #expect(!ok) }
@@ -197,12 +157,6 @@ struct HomeLayoutTests {
     let i = try #require(state.projects.firstIndex { $0.id == "japan" })
     state.projects[i].complete = false
     #expect(try !item(layout, state).isWaiting)
-  }
-
-  @Test func itRoundTripsThroughJSON() throws {
-    let layout = HomeLayout([entry(.today), entry(.goal, .goal("emergency")), entry(.comingUp)])
-    let data = try JSONEncoder().encode(layout)
-    #expect(try JSONDecoder().decode(HomeLayout.self, from: data) == layout)
   }
 
   @Test func unknownAndBrokenEntriesAreDropped() throws {

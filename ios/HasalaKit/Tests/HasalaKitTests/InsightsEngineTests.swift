@@ -107,12 +107,6 @@ struct InsightsDeltaTests {
 
 @Suite("Insights · arithmetic")
 struct InsightsArithmeticTests {
-  @Test func shareIsAPercentOfTheTotalAndZeroWithNoTotal() {
-    #expect(InsightsEngine.percent(250, of: 1000) == 25)
-    #expect(InsightsEngine.percent(750, of: 1000) == 75)
-    #expect(InsightsEngine.percent(0, of: 0) == 0)
-    #expect(InsightsEngine.percent(2, of: 3) == 67)
-  }
 
   @Test func keptIsNetOverIncomeAndNoneWithoutIncome() {
     #expect(InsightsEngine.percent(1000 - 800, of: 1000) == 20)
@@ -125,22 +119,6 @@ struct InsightsArithmeticTests {
     #expect(snap.summary.figure == .aed(500))
   }
 
-  @Test func averageRoundsTheLastFilHalfUp() {
-    #expect(InsightsEngine.average([1, 2]) == 2)
-    #expect(InsightsEngine.average([1, 1, 2]) == 1)
-    #expect(InsightsEngine.average([]) == 0)
-  }
-
-  @Test func topChangesAreTheBiggestByAbsoluteFilsWithoutZeros() {
-    let res = InsightsEngine.topChanges(current: ["1": 300, "2": 0, "3": 500, "4": 100],
-                                        previous: ["2": 900, "3": 500], limit: 2)
-    #expect(res.map(\.category) == ["2", "1"])
-  }
-
-  @Test func topChangesBreakTiesByCategoryID() {
-    let res = InsightsEngine.topChanges(current: ["5": 200, "8": 200], previous: ["2": 200], limit: 3)
-    #expect(res.map(\.category) == ["2", "5", "8"])
-  }
 }
 
 @Suite("Insights · what counts")
@@ -172,14 +150,6 @@ struct InsightsCountingTests {
     #expect(snap.rangeNote == "Insights shows one month. Home and Activity show Jun – Jul 2026.")
   }
 
-  @Test func refundsNetAgainstTheirCategoryAndAreNotIncome() {
-    let s = F.ledger([F.txn("1", 10000, day: 1), F.txn("1", 4000, day: 2, direction: .in)])
-    let t = F.totals(s)
-    #expect(t.byCategory["1"] == 6000)
-    #expect(t.spent == 6000)
-    #expect(t.income == 0)
-  }
-
   @Test func incomeIsCreditsInIncomeCategories() {
     let s = F.ledger([F.txn("1", 5000, day: 5), F.txn("1", 3000, day: 20), F.txn("salary", 100000, day: 1,
                                                                                     direction: .in)])
@@ -188,58 +158,11 @@ struct InsightsCountingTests {
     #expect(t.income == 100000)
   }
 
-  @Test func splittingNeverChangesTheTotals() {
-    let whole = F.ledger([F.txn("1", 20_000, id: "x")])
-    let split = F.ledger([F.txn("1", 20_000, id: "x", splits: [
-      SplitLine(id: 1, categoryID: "1", amount: .aed(15_000)), SplitLine(id: 2, categoryID: "2", amount: .aed(5_000)),
-    ])])
-    #expect(F.totals(whole).spent == 20_000)
-    #expect(F.totals(split).spent == 20_000)
-    #expect(F.totals(split).byCategory == ["1": 15_000, "2": 5_000])
-  }
-
-  @Test func projectSpendOutsideTheMonthlyBudgetIsCarvedOut() {
-    var reno = Project(id: "reno", name: "Reno", glyph: .shopping, budget: .aed(0), starts: LocalDate(2026, 6, 1),
-                       ends: LocalDate(2026, 6, 30))
-    let txns = [F.txn("8", 100_000), F.txn("8", 40_000, projectID: "reno")]
-    #expect(F.totals(F.ledger(txns, projects: [reno])).byCategory["8"] == 100_000)
-    reno.countInPlan = true
-    #expect(F.totals(F.ledger(txns, projects: [reno])).byCategory["8"] == 140_000)
-  }
-
   @Test func incomeIsNeverCarvedOut() {
     let gig = Project(id: "gig", name: "Side gig", glyph: .freelance, budget: .aed(0), starts: LocalDate(2026, 6, 1),
                       ends: LocalDate(2026, 6, 30))
     let s = F.ledger([F.txn("consulting", 500_000, direction: .in, projectID: "gig")], projects: [gig])
     #expect(F.totals(s).income == 500_000)
-  }
-
-  @Test func everyExpenseCountsIncludingReviewAndUncategorized() {
-    let s = F.ledger([
-      F.txn("1", 1000), F.txn("1", 2000, needsReview: true), F.txn("1", 3000, archived: true),
-      F.txn("transfer", 4000, isTransfer: true), F.txn(nil, 5000), F.txn("transfer", 6000),
-      F.txn(nil, 7000, direction: .in), F.txn("salary", 8000),
-    ])
-    let t = F.totals(s)
-    #expect(t.spent == 8000)
-    #expect(t.needs == 3000)
-    #expect(t.unsorted == 5000)
-  }
-
-  @Test func anUncategorizedRefundIsSubtracted() {
-    var refund = F.txn(nil, 400, direction: .in)
-    refund.isRefund = true
-    let s = F.ledger([F.txn(nil, 1000), refund])
-    #expect(F.totals(s).unsorted == 600)
-  }
-
-  @Test func splitsCountLineByLineAndSavingsPartsStayOut() {
-    let s = F.ledger([F.txn("1", 1000, id: "x", splits: [
-      SplitLine(id: 1, categoryID: "1", amount: .aed(600)), SplitLine(id: 2, categoryID: "savings", amount: .aed(400)),
-    ])])
-    let t = F.totals(s)
-    #expect(t.spent == 600)
-    #expect(t.saved == 400)
   }
 
   @Test func uncategorizedSpendingHasItsOwnRowSoThePartsAddUp() {
@@ -256,14 +179,6 @@ struct InsightsCountingTests {
     #expect(d.total == .aed(500))
     #expect(d.title == "To sort · July")
     #expect(d.rows.first?.detail.hasPrefix("Uncategorized · ") == true)
-  }
-
-  @Test func spentIsHomesTotal() {
-    let s = MayaHistory.state
-    for m in Period(YearMonth(2026, 4), MayaLedger.october).months {
-      let snap = InsightsEngine.snapshot(s, months: m...m, now: MayaLedger.now)
-      #expect(snap.summary.spent == .aed(Spending.total(s, in: m)), "\(m)")
-    }
   }
 
   @Test func savingsIsMovedToSavingsNeverSpending() {

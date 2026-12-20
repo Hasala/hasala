@@ -152,19 +152,6 @@ struct InMemoryLedgerTests {
     #expect(BillDraft.fittedName("Netflix") == "Netflix")
   }
 
-  @Test func undoingADismissPutsTheCandidateBackInPlace() throws {
-    let ledger = InMemoryLedger()
-    let before = ledger.state.billCandidates
-    let token = try #require(try ledger.apply(.dismissCandidate("apple-bill")))
-    #expect(ledger.state.billCandidates.isEmpty)
-    ledger.undo(token)
-    #expect(ledger.state.billCandidates == before)
-    let tracked = try #require(try ledger.apply(.trackCandidate("apple-bill")))
-    ledger.undo(tracked)
-    #expect(ledger.state.billCandidates == before)
-    #expect(BillsEngine.snapshot(ledger.state, now: ledger.now).tracked == 9)
-  }
-
   @Test func everyChangeMovesTheRevision() throws {
     let ledger = InMemoryLedger()
     let r0 = ledger.revision

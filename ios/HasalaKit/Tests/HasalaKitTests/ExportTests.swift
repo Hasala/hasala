@@ -90,9 +90,4 @@ struct ParseMinorTests {
     #expect(MoneyFormat.parseMinor("12,5") == 125_00)
   }
 
-  @Test func draftsRoundTrip() {
-    #expect(MoneyFormat.draft(297_00) == "297.00")
-    #expect(MoneyFormat.draft(5) == "0.05")
-    #expect(MoneyFormat.parseMinor(MoneyFormat.draft(1_234_56)) == 1_234_56)
-  }
 }

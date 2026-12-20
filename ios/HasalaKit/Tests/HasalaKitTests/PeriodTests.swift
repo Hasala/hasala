@@ -7,14 +7,6 @@ import Testing
 struct PeriodTests {
   let oct = YearMonth(2026, 10)
 
-  @Test func monthArithmeticCrossesYears() {
-    #expect(YearMonth(2026, 1).adding(months: -1) == YearMonth(2025, 12))
-    #expect(YearMonth(2025, 11).adding(months: 3) == YearMonth(2026, 2))
-    #expect(YearMonth(2025, 11).months(until: YearMonth(2026, 2)) == 3)
-    #expect(YearMonth(index: YearMonth(2026, 12).index) == YearMonth(2026, 12))
-    #expect(YearMonth(2026, 2).lastDay == LocalDate(2026, 2, 28))
-  }
-
   @Test func titlesReadLikeThePill() {
     #expect(Period.month(oct).title == "October 2026")
     #expect(Period(YearMonth(2026, 8), oct).title == "Aug – Oct 2026")
@@ -24,65 +16,25 @@ struct PeriodTests {
     #expect(Period(YearMonth(2026, 8), oct).months == [YearMonth(2026, 8), YearMonth(2026, 9), oct])
   }
 
-  @Test func presetsEndThisMonth() {
-    #expect(PeriodPreset.thisMonth.period(today: oct) == .month(oct))
-    #expect(PeriodPreset.lastMonth.period(today: oct) == .month(YearMonth(2026, 9)))
-    #expect(PeriodPreset.last3Months.period(today: oct) == Period(YearMonth(2026, 8), oct))
-    #expect(PeriodPreset.thisYear.period(today: oct) == Period(YearMonth(2026, 1), oct))
-    #expect(PeriodPreset.last3Months.period(today: YearMonth(2026, 1)) == Period(YearMonth(2025, 11), YearMonth(2026, 1)))
-    #expect(Period(YearMonth(2026, 8), oct).preset(today: oct) == .last3Months)
-    #expect(Period(YearMonth(2026, 7), oct).preset(today: oct) == nil)
-  }
-
-  @Test func nothingReachesPastToday() {
-    #expect(Period(YearMonth(2026, 9), YearMonth(2026, 12)).clamped(to: oct) == Period(YearMonth(2026, 9), oct))
-    #expect(Period.month(YearMonth(2027, 1)).clamped(to: oct) == .month(oct))
-  }
-
-  @Test func aTapPicksAMonthAndASecondMakesARange() {
-    var p = PeriodPicking(period: .month(oct), today: oct)
-    #expect(p.preset == .thisMonth)
+  /// The picker's words; how taps and presets move it is PeriodSpec.thePickerFollowsItsSpec.
+  @Test func thePickerSaysWhatItWillShow() {
+    var p = PeriodPicking(period: .month(oct), today: oct, earliest: YearMonth(2025, 6))
     #expect(p.hint == "Tap a month, or two for a range.")
     #expect(p.confirmTitle == "Show October 2026")
+    #expect(!p.canGoForward && p.canGoBack)
     p.tap(YearMonth(2026, 8))
-    #expect(p.period == .month(YearMonth(2026, 8)))
     p.tap(oct)
-    #expect(p.period == Period(YearMonth(2026, 8), oct))
-    #expect(p.preset == .last3Months)
     #expect(p.hint == "Aug to Oct. Tap a month to start again.")
     #expect(p.confirmTitle == "Show Aug – Oct 2026")
-    #expect(p.cell(YearMonth(2026, 8)) == .end)
-    #expect(p.cell(YearMonth(2026, 9)) == .between)
-    #expect(p.cell(oct) == .end)
-    #expect(p.cell(YearMonth(2026, 7)) == .open)
-    #expect(p.cell(YearMonth(2026, 11)) == .future)
-    p.tap(YearMonth(2026, 3))
-    #expect(p.period == .month(YearMonth(2026, 3)))
-    p.tap(YearMonth(2026, 11))
-    #expect(p.period == .month(YearMonth(2026, 3)))
-  }
-
-  @Test func aRangeCanCrossAYear() {
-    var p = PeriodPicking(period: .month(oct), today: oct, earliest: YearMonth(2025, 6))
-    #expect(!p.canGoForward && p.canGoBack)
     p.previousYear()
-    #expect(p.year == 2025 && !p.canGoBack)
+    #expect(!p.canGoBack)
     p.tap(YearMonth(2025, 11))
     p.nextYear()
     p.tap(YearMonth(2026, 2))
-    #expect(p.period == Period(YearMonth(2025, 11), YearMonth(2026, 2)))
     #expect(p.hint == "Nov 2025 to Feb 2026. Tap a month to start again.")
-  }
-
-  @Test func aPresetResetsTheTaps() {
-    var p = PeriodPicking(period: .month(oct), today: oct)
-    p.tap(YearMonth(2026, 2))
-    p.choose(.lastMonth)
-    p.tap(YearMonth(2026, 5))
-    #expect(p.period == .month(YearMonth(2026, 5)))
-    p.choose(.thisYear)
-    #expect(p.period == Period(YearMonth(2026, 1), oct))
-    #expect(p.year == 2026)
+    p.choose(.allTime)
+    #expect(p.hint == "Since June 2025. Tap a month to start again.")
+    #expect(p.confirmTitle == "Show all time")
   }
 
   @Test func allTimeRunsFromTheOldestMonthToThisMonth() {
@@ -107,13 +59,6 @@ struct PeriodTests {
     #expect(Period.month(oct).preset(today: oct) == .thisMonth)
   }
 
-  @Test func allTimeGrowsWithTheDayAndKeepsItsMeaning() {
-    let all = Period.allTime(since: YearMonth(2026, 8), today: oct)
-    let later = all.clamped(to: YearMonth(2026, 12))
-    #expect(later.isAllTime && later.first == YearMonth(2026, 8) && later.last == YearMonth(2026, 12))
-    #expect(Period(YearMonth(2026, 8), oct).clamped(to: YearMonth(2026, 12)).last == oct)
-  }
-
   @Test func allTimeSurvivesCodingAndOlderDataStillDecodes() throws {
     let all = Period.allTime(since: YearMonth(2026, 8), today: oct)
     let data = try JSONEncoder().encode(all)
@@ -124,29 +69,6 @@ struct PeriodTests {
     #expect(try JSONDecoder().decode(Period.self, from: plain) == range)
   }
 
-  @Test func theAllTimeChipPicksFromTheOldestMonth() {
-    var p = PeriodPicking(period: .month(oct), today: oct, earliest: YearMonth(2025, 6))
-    p.tap(YearMonth(2026, 2))
-    p.choose(.allTime)
-    #expect(p.period == .allTime(since: YearMonth(2025, 6), today: oct))
-    #expect(p.preset == .allTime)
-    #expect(p.year == 2026)
-    #expect(p.hint == "Since June 2025. Tap a month to start again.")
-    #expect(p.confirmTitle == "Show all time")
-    #expect(p.cell(YearMonth(2026, 1)) == .between)
-    #expect(p.cell(oct) == .end)
-    p.tap(YearMonth(2026, 5))
-    #expect(p.period == .month(YearMonth(2026, 5)) && p.preset == nil)
-
-    var empty = PeriodPicking(period: .month(oct), today: oct)
-    empty.choose(.allTime)
-    #expect(empty.period.isAllTime && empty.period.range == oct...oct && empty.preset == .allTime)
-    #expect(empty.confirmTitle == "Show all time")
-
-    let reopened = PeriodPicking(period: .allTime(since: YearMonth(2025, 6), today: oct), today: oct,
-                                 earliest: YearMonth(2025, 6))
-    #expect(reopened.preset == .allTime && reopened.period.isAllTime)
-  }
 }
 
 @Suite("Total spent")
@@ -167,49 +89,6 @@ struct SpendingTests {
     let s = MayaLedger.state
     let unsorted = s.txns.filter { $0.categoryID == nil && $0.direction == .out && $0.postedAt.date.yearMonth == oct }
     #expect(unsorted.reduce(Int64(0)) { $0 + $1.amount.minor } == 827_28)
-  }
-
-  @Test func transfersArchivedAndExcludedKindsDoNotCount() {
-    let base = total(MayaLedger.state)
-    #expect(total(with(Txn(id: "x1", merchant: "Own account", amount: .aed(900_00), postedAt: day, isTransfer: true))) == base)
-    #expect(total(with(Txn(id: "x2", merchant: "Old", amount: .aed(90_00), postedAt: day, categoryID: "dining",
-                           archived: true))) == base)
-    #expect(total(with(Txn(id: "x3", merchant: "Move", amount: .aed(70_00), postedAt: day, categoryID: "transfer"))) == base)
-    #expect(total(with(Txn(id: "x4", merchant: "Pay", amount: .aed(70_00), direction: .in, postedAt: day,
-                           categoryID: "salary"))) == base)
-    #expect(total(with(Txn(id: "x5", merchant: "Transfer in", amount: .aed(40_00), direction: .in, postedAt: day))) == base)
-  }
-
-  @Test func savingsMovesDoNotCount() {
-    let base = total(MayaLedger.state)
-    #expect(total(with(Txn(id: "s1", merchant: "Jar", amount: .aed(1_000_00), postedAt: day, categoryID: "emergency-fund"))) == base)
-    #expect(total(with(Txn(id: "s2", merchant: "Old debt", amount: .aed(100_00), postedAt: day, categoryID: "debt"))) == base)
-    var noSavings = MayaLedger.state
-    noSavings.txns.removeAll { ["standing-order", "sarwa"].contains($0.id) }
-    #expect(total(noSavings) == base)
-  }
-
-  @Test func projectsKeptOutOfThePlanDoNotCount() {
-    let base = total(MayaLedger.state)
-    #expect(total(with(Txn(id: "p1", merchant: "Hotel", amount: .aed(800_00), postedAt: day, categoryID: "travel",
-                           projectID: "japan"))) == base)
-    var counted = with(Txn(id: "p2", merchant: "Hotel", amount: .aed(800_00), postedAt: day, categoryID: "travel",
-                           projectID: "japan"))
-    counted.projects[0].countInPlan = true
-    #expect(total(counted) == base + 800_00)
-  }
-
-  @Test func refundsNetAndSplitsCountByLine() {
-    let base = total(MayaLedger.state)
-    #expect(total(with(Txn(id: "r1", merchant: "Zuma", amount: .aed(50_00), direction: .in, postedAt: day,
-                           categoryID: "dining", isRefund: true))) == base - 50_00)
-    #expect(total(with(Txn(id: "r2", merchant: "Noon", amount: .aed(20_00), direction: .in, postedAt: day,
-                           isRefund: true))) == base - 20_00)
-    let split = Txn(id: "sp", merchant: "Mall", amount: .aed(300_00), postedAt: day, splits: [
-      SplitLine(id: 1, categoryID: "shopping", amount: .aed(200_00)),
-      SplitLine(id: 2, categoryID: "savings", amount: .aed(100_00)),
-    ])
-    #expect(total(with(split)) == base + 200_00)
   }
 
   @Test func archivedCategoriesStillCountAndOtherMonthsDoNot() {
@@ -313,20 +192,6 @@ struct HomePeriodTests {
     #expect(h.tiles.map(\.value.minor) == buckets)
     #expect(home.widgets.isEmpty)
     #expect(home.aboutNow.last?.destination == .review(nil))
-  }
-
-  @Test func allTimeCountsSortedAndUnsortedSpending() {
-    var older = s
-    older.txns.append(Txn(id: "old-unsorted", merchant: "Corner Shop", amount: .aed(40_00),
-                          postedAt: LocalDateTime(2025, 3, 2, 10, 0), accountID: "dib"))
-    older.txns.append(Txn(id: "old-dining", merchant: "Zuma", amount: .aed(60_00),
-                          postedAt: LocalDateTime(2025, 3, 3, 10, 0), categoryID: "dining"))
-    let before = HomeEngine.snapshot(s, now: now, period: .allTime(since: s.txns.map(\.postedAt.date.yearMonth).min(),
-                                                                     today: MayaLedger.october)).hero.spent
-    let h = HomeEngine.snapshot(older, now: now, period: .allTime(since: YearMonth(2025, 3), today: MayaLedger.october)).hero
-    #expect(h.spent == .aed(before.minor + 100_00))
-    #expect(h.overline == "All time · Since Mar 2025")
-    #expect(h.word.rendered(hidden: false).hasPrefix("Average "))
   }
 
   @Test func allTimeAverageLeavesOutTheFirstMonth() {

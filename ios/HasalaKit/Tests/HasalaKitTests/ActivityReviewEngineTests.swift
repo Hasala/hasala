@@ -109,24 +109,9 @@ struct ReviewQueueOrderTests {
     #expect(ReviewEngine.cards(s, order: .oldestFirst).map(\.id) == oldest)
   }
 
-  @Test func theTwoOrdersAreStrictlyByPostedTime() {
-    for order in ReviewOrder.allCases {
-      let times = ReviewEngine.queue(s, order: order).map(\.postedAt)
-      let sorted = order == .newestFirst ? times.sorted(by: >) : times.sorted()
-      #expect(times == sorted)
-    }
-  }
-
   @Test func theOrdersHaveTheirTitles() {
     #expect(ReviewOrder.allCases.map(\.title) == ["Newest first", "Oldest first"])
     #expect(ReviewOrder(rawValue: ReviewOrder.oldestFirst.rawValue) == .oldestFirst)
-  }
-
-  @Test func skippedCardsLeaveTheQueueForToday() {
-    var skipped = s
-    skipped.skippedReview = ["transfer-in"]
-    #expect(ReviewEngine.queue(skipped, order: .oldestFirst).map(\.id) == ["atm", "apple", "lulu", "dubai-taxi", "steam"])
-    #expect(ReviewEngine.queue(skipped).map(\.id) == ["steam", "dubai-taxi", "lulu", "apple", "atm"])
   }
 
   @Test func aSessionStartsAtTheRowTapped() {

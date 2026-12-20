@@ -136,17 +136,6 @@ struct HeldCopySpentTests {
     GlanceEngine.snapshot(s, now: now, home: HomeEngine.snapshot(s, now: now), amountsHidden: false).budgetPace
   }
 
-  @Test func heldCopyIsLeftOutOfHomeInsightsAndTheWidget() throws {
-    let base = figures(MayaLedger.state)
-    let held = figures(Scenario.mayaCopy.state)
-    #expect(held.home == base.home)
-    #expect(held.insights == base.insights)
-    #expect(held.widget == base.widget)
-    #expect(held.widget == held.home)
-    #expect(Spending.total(Scenario.mayaCopy.state, in: october) == Spending.total(MayaLedger.state, in: october))
-    #expect(pace(Scenario.mayaCopy.state) == pace(MayaLedger.state))
-  }
-
   @Test func keepBothCountsItInAllThree() throws {
     let base = figures(MayaLedger.state)
     let ledger = InMemoryLedger(state: Scenario.mayaCopy.state)

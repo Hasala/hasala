@@ -4,7 +4,7 @@ import SwiftUI
 
 public struct ComponentCatalog: View {
   public enum Page: String, CaseIterable, Identifiable, Sendable {
-    case foundations, icons, buttons, selection, lists, pace, feedback, cards, keypad
+    case foundations, icons, buttons, selection, lists, pace, investments, feedback, cards, keypad
 
     public var id: String { rawValue }
 
@@ -16,6 +16,7 @@ public struct ComponentCatalog: View {
       case .selection: "Chips, pills and segments"
       case .lists: "Lists and rows"
       case .pace: "Money and pace"
+      case .investments: "Investments"
       case .feedback: "Feedback and progress"
       case .cards: "Cards and mailboxes"
       case .keypad: "Amount keypad"
@@ -87,6 +88,7 @@ struct CatalogPage: View {
     case .selection: SelectionPage()
     case .lists: ListsPage(hidden: hidden)
     case .pace: PacePage(hidden: hidden)
+    case .investments: InvestmentsPage(hidden: hidden)
     case .feedback: FeedbackPage()
     case .cards: CardsPage(hidden: hidden)
     case .keypad: KeypadPage()

@@ -1,9 +1,9 @@
 ---
 title: "Privacy Policy"
-description: "How Hasala handles your data: what stays on your iPhone, what our server can and can't see, how access to your Gmail or Outlook works, how bank texts are read, and your rights under UAE law."
-lastUpdated: 2026-12-10
+description: "How Hasala handles your data: what stays on your iPhone, what our server can and can't see, how access to your Gmail or Outlook works, how bank texts and an Interactive Brokers report are read, and your rights under UAE law."
+lastUpdated: 2026-12-20
 status: "final"
-plainWords: "Hasala is an experimental beta, so the app and this policy change often. Hasala reads your bank alerts on your iPhone, from your Gmail or Outlook or from your bank's texts, and encrypts your transactions there before they sync. Bank texts never leave your iPhone. Texts that don't look like payments are dropped without being stored; a text that looks like a payment, even one from a person, is added for you when Hasala can read it or waits in Review, and stays in your Hasala data until you delete your account, even if you archive it. Our server stores sealed data it can't open. It does see your email address, your name and some account details, which we list here. We don't sell data or show ads. Nothing goes to an AI service unless you turn on Cloud suggestions, and even then we send only what's listed here, without your name or account."
+plainWords: "Hasala is an experimental beta, so the app and this policy change often. Hasala reads your bank alerts on your iPhone, from your Gmail or Outlook or from your bank's texts, and encrypts your transactions there before they sync. If you link Interactive Brokers, your iPhone also fetches a report of your positions and cash from it directly. The token for that stays in your iPhone's Keychain and goes only to Interactive Brokers. Bank texts never leave your iPhone. Texts that don't look like payments are dropped without being stored; a text that looks like a payment, even one from a person, is added for you when Hasala can read it or waits in Review, and stays in your Hasala data until you delete your account, even if you archive it. Our server stores sealed data it can't open. It does see your email address, your name and some account details, which we list here. We don't sell data or show ads. Nothing goes to an AI service unless you turn on Cloud suggestions, and even then we send only what's listed here, without your name or account."
 ---
 
 ## An experimental beta
@@ -12,7 +12,7 @@ Hasala is an experimental beta. It is available by invite only, through Apple's 
 
 - Features change often, sometimes without notice.
 - Things can break, and your data can be lost or reset.
-- Don't rely on Hasala as your only record of your money. Your bank's statements are the record.
+- Don't rely on Hasala as your only record of your money. Your bank's and your broker's own statements are the record.
 
 This policy describes the beta as it works today, and it changes when the app does (see [Changes in the beta](#changes-in-the-beta)). Our [Terms](/terms) say more about what the beta means for you.
 
@@ -30,7 +30,8 @@ This policy covers the Hasala iPhone app (App Store name "Hasala Budgeting"), th
 
 - **Your bank emails are read on your iPhone.** Hasala connects to your Gmail or Outlook mailbox with read-only access. Your iPhone fetches only messages from your banks' alert addresses. The emails themselves are never sent to our server.
 - **Or your bank texts are read on your iPhone.** If you choose bank texts instead of email, an automation you make in Apple's Shortcuts app hands each text you receive that contains a full stop, as bank payment texts usually do, to Hasala on your iPhone. Hasala keeps only texts that look like payments and drops every other text at once, without storing it. No text is sent to our server or anyone else.
-- **Your money data is sealed on your iPhone before it syncs.** Your transactions, amounts, merchants, categories, budgets, bills and rules are encrypted on your iPhone before they leave it. Our server can't read them.
+- **An Interactive Brokers report is read on your iPhone.** If you link Interactive Brokers, your iPhone asks it directly for a report of your positions and cash, with a token you paste in. The token and the report are never sent to our server.
+- **Your money data is sealed on your iPhone before it syncs.** Your transactions, amounts, merchants, categories, budgets, bills, rules and investments are encrypted on your iPhone before they leave it. Our server can't read them.
 - **Our server still sees some things.** It sees your email address and name, that your account exists, details about your sign-in methods and devices, when you sync and how much sealed data you store, and a keyed hash of your Gmail or Outlook address with the timing of changes in your mailbox. From that timing it can tell roughly when, and how often, you get bank alerts, though not what they say. We list all of it below.
 - **No ads, no data sales. AI services only if you ask.** Hasala sorts transactions on your iPhone. If you turn on Cloud suggestions (off by default), Hasala sends merchant names to Cloudflare's AI service for suggested categories, one name per request, and only while Hasala is open on screen. When you leave the app, no new request starts, though requests already sent can finish. A name isn't sent with your name, your account or anything that links it to you, and it isn't kept. Data from your Gmail or Outlook is never used to train AI models (see [Cloud suggestions](#cloud-suggestions), [Limited Use](#limited-use) and [Outlook and Microsoft account data](#outlook-and-microsoft-account-data), below).
 
@@ -43,13 +44,16 @@ Some things never leave your iPhone. Others leave only in sealed form.
 - **Your bank alert emails.** Your iPhone downloads them from Gmail or Outlook, reads them and keeps the details it needs: amount, merchant, date, card, and the Gmail or Outlook message ID so it can find the email again. The email itself isn't stored in your Hasala data and isn't sent to us.
 - **Your bank texts.** If you use bank texts, Hasala reads each text on your iPhone and keeps only the details it needs from payment texts: amount, merchant, date and time, card and bank. The text itself isn't stored in your Hasala data and isn't sent to us. Every other text is dropped at once (see [Bank texts](#bank-texts)).
 - **Your Gmail or Outlook access tokens.** The tokens that let Hasala read your mailbox are kept in your iPhone's Keychain, on this iPhone only. Our server never receives them.
+- **Your Interactive Brokers token and Flex Query ID.** If you link Interactive Brokers, they are kept in your iPhone's Keychain, on this iPhone only, and are not part of iCloud Keychain. Your iPhone sends them only to Interactive Brokers, each time it asks for a report. Our server never receives them.
+- **Your Interactive Brokers report.** Your iPhone downloads it from Interactive Brokers and reads it. The report names your account, and names you if your query includes that. Hasala keeps neither, and doesn't store the report or send it to us. From it, Hasala keeps each position's symbol, name, exchange, type, the number Interactive Brokers gives the security, currency, quantity, price and cost, your cash in each currency, your account's base currency and the day they are for. Futures and CFD positions are left out. What Hasala keeps is sealed before it syncs, like your transactions (see [Interactive Brokers](#interactive-brokers)).
+- **What Hasala keeps about your Interactive Brokers link.** When this iPhone last fetched a report, why the last fetch failed, if it did, and how many futures or CFD positions it left out.
 - **Your settings for this iPhone.** Examples are App lock, Show amounts and merchants, Cloud suggestions and Profile picture from Gravatar.
 - **What Hasala keeps about your texts.** If you use bank texts, a few facts that show that the automation works, such as when it last ran (see [What Hasala keeps about your texts](#what-hasala-keeps-about-your-texts)).
 - **What you ask Search.** If Apple Intelligence is on, Search can use Apple's on-device model to understand a question, such as "coffee last month". The model runs on your iPhone, and the question isn't sent anywhere. Your recent searches are kept only while the app is running.
 
 ### Leaves your iPhone only in sealed form
 
-- **Your money data.** Your transactions, budget and plan sync between your devices through our server. Before anything in them leaves your iPhone, it is encrypted with keys only your devices hold. This covers transactions, amounts, merchants, categories, notes, budgets, bills, accounts, goals, projects and rules. Our server stores this sealed data and passes it to your other devices. It cannot open it.
+- **Your money data.** Your transactions, budget and plan sync between your devices through our server. Before anything in them leaves your iPhone, it is encrypted with keys only your devices hold. This covers transactions, amounts, merchants, categories, notes, budgets, bills, accounts, goals, projects, rules and investments, including what Hasala keeps from an Interactive Brokers report. Our server stores this sealed data and passes it to your other devices. It cannot open it.
 - **Your encryption keys.** The keys that open your data are created on your iPhone and kept in its Keychain, on this iPhone only. They aren't included in iCloud or computer backups. Our server keeps only sealed copies of them, which your passkey or your recovery phrase opens, so that a new iPhone can unlock your data.
 - **Your 12-word recovery phrase.** It is created on your iPhone. Our server keeps a sealed copy it can't open, so that you can view the words again in Hasala with your passkey. We email you each time they're shown. If you sign in with a password only, they can't be shown again, so keep the copy you wrote down.
 
@@ -186,8 +190,9 @@ On our website, you tell us your bank when you ask for an invite (see [The websi
 
 - Your bank emails, or any other email in your Gmail or Outlook.
 - Your bank texts, or any other text message.
-- Your amounts, merchants, categories, budget or plan in readable form.
-- Your recovery phrase or encryption keys in readable form, or your Gmail or Outlook access tokens.
+- Your amounts, merchants, categories, budget, plan or investments in readable form.
+- Your recovery phrase or encryption keys in readable form, your Gmail or Outlook access tokens, or your Interactive Brokers token and Flex Query ID.
+- Your Interactive Brokers report, your account number there, or the name on that account.
 - Your contacts, location, photos or browsing activity on other sites.
 
 The app contains no advertising, analytics or crash-reporting tools from other companies.
@@ -209,7 +214,7 @@ We don't sell your data. We don't use it for advertising. We don't use it to dec
 Under the UAE Personal Data Protection Law, we rely on these grounds:
 
 - **Providing the service you asked for.** This covers running your account, sync and push.
-- **Your consent.** This covers connecting Gmail or Outlook. You give it in Hasala's email step and on Google's or Microsoft's permission screen, and you can withdraw it at any time. It also covers bank texts, which you turn on yourself by making the automation in Shortcuts, and can stop at any time by deleting it. It also covers Cloud suggestions, which you turn on yourself and can turn off at any time.
+- **Your consent.** This covers connecting Gmail or Outlook. You give it in Hasala's email step and on Google's or Microsoft's permission screen, and you can withdraw it at any time. It also covers bank texts, which you turn on yourself by making the automation in Shortcuts, and can stop at any time by deleting it. It also covers Cloud suggestions, which you turn on yourself and can turn off at any time. It also covers linking Interactive Brokers, which you do yourself by pasting a Flex Query ID and a token, and can undo at any time by removing it in Hasala.
 - **Keeping the service secure.** We have a legitimate interest in stopping abuse and protecting your account and other users' accounts.
 - **Understanding how the website is used.** We have a legitimate interest in counting visits to hasala.app, in totals that are never linked to you, to see which pages help people.
 - **Complying with the law.**
@@ -334,9 +339,17 @@ Our server isn't involved in any of this, so it doesn't learn that you use bank 
 
 Delete the automation in the Shortcuts app (Automation, then swipe left on it). Hasala then gets no more texts. If you switch your account to bank email in Hasala, under Profile › Bank alerts, Hasala also adds no transaction from a text the automation still hands it, on every iPhone, and tells you to delete the automation. Until you do, it counts the texts that look like payments it ignored, as described above. If you disconnect your email account and connect none, your account uses bank texts again, and Hasala adds texts that the automation hands it. If you later connect an email account again, emails that may repeat a payment a text brought in wait in Review (see our [Support](/support#how-do-i-switch-between-bank-texts-and-email) page). Transactions it has already brought in stay in Hasala, archived or not, until you delete your account.
 
+## Interactive Brokers
+
+Linking Interactive Brokers is optional. In Interactive Brokers' Client Portal you make a Flex Query and switch on the Flex Web Service, which gives you a token, and you paste the Query ID and the token into Hasala. When you open Hasala and 12 hours or more have passed since the last report, or when you tap Refresh now, your iPhone asks Interactive Brokers for that report over an encrypted connection, with the token in the address of the request. It sends the request only to Interactive Brokers' own address and follows no redirect. The service only hands out reports: it can't place trades or move money. If Interactive Brokers refuses the token or the Query ID, or says the token has expired, Hasala doesn't ask again by itself until you paste both values again.
+
+Your iPhone reads the report and keeps only the details listed in [Never leaves your iPhone](#never-leaves-your-iphone). They become your investments, which are encrypted on your iPhone before they sync. Hasala leaves out futures and CFD positions, and this iPhone shows how many it left out; other iPhones don't learn that number. Another iPhone on your account shows the same holdings but has no token, and doesn't refresh them unless you paste both values there too.
+
+Removing Interactive Brokers in Hasala takes the holdings off all your devices, and deletes the token, the Query ID and the facts this iPhone keeps about the link. Another iPhone that holds a token for it deletes its own the next time Hasala opens there. Removing doesn't cancel the token: to do that, delete it in Client Portal. The holdings Hasala brought in stay in your sealed data until you delete your account, like an archived transaction.
+
 ## Encryption in plain words
 
-Your transactions, amounts, merchants, categories, budgets, bills and rules are encrypted on your iPhone before they leave it. Our server can't read them. This is what we mean by end-to-end encrypted: the data is sealed on your iPhone and opened only on your devices, and our server stores and passes along only the sealed copies.
+Your transactions, amounts, merchants, categories, budgets, bills, rules and investments are encrypted on your iPhone before they leave it. Our server can't read them. This is what we mean by end-to-end encrypted: the data is sealed on your iPhone and opened only on your devices, and our server stores and passes along only the sealed copies.
 
 The keys that open your data are created on your iPhone. Your devices hold them, and two things can unlock them on a new device:
 
@@ -406,6 +419,7 @@ We use a small number of service providers. None of them can open your sealed da
 | **Cloudflare Workers AI and AI Gateway** | If you turn on Cloud suggestions: runs the AI model that suggests a category. AI Gateway sits in front of it and caps what we spend. | The merchant name, Hasala's built-in categories, the app's version, and your IP address. No account or device identifier. [Cloudflare's terms](https://developers.cloudflare.com/workers-ai/platform/data-usage/) say the AI service answers and keeps nothing. AI Gateway keeps only totals, such as requests, text processed and cost, with its logs off. |
 | **Google** | If you connect Gmail: hosts your Gmail and tells our server when your mailbox changes. | Your mail, as it already does, and that you've given Hasala read-only access. Google also sees your iPhone's IP address when it connects to Gmail. |
 | **Microsoft** | If you connect Outlook: hosts your Outlook mailbox and tells our server when a new message arrives in your Inbox. | Your mail, as it already does, and that you've given Hasala read-only access. Microsoft also sees your iPhone's IP address when it connects to Outlook, and our server's notification address. |
+| **Interactive Brokers** | If you link it: your broker. Your iPhone asks it directly for the report you set up there. Our server is not involved. | Your account and holdings, as it already does. With each request: the token, the Flex Query ID, your iPhone's IP address, the time, and that the request comes from an app called Hasala. See [Interactive Brokers](#interactive-brokers). |
 | **Gravatar (Automattic)** | Shows your profile picture, if you have one on Gravatar. Your iPhone asks for it directly. Our server is not involved. You can turn this off in Profile, and then nothing is sent. | A code made from your email address (a SHA-256 hash), the size of the picture, your iPhone's IP address, and standard web request headers that don't name Hasala. See [Your profile picture](#your-profile-picture). |
 | **Apple** | Distributes the beta through TestFlight and handles your TestFlight invitation, delivers silent push signals, and syncs your passkeys in iCloud Keychain. | When you install and open the beta, crash reports (which don't include your transactions), any feedback you send, and push timing. For an invite: your email address, unless you asked for the public join link. TestFlight doesn't show testers to each other. Apple says it encrypts iCloud Keychain so that Apple itself can't read your passkeys. Your Hasala database is excluded from iCloud backups. |
 
@@ -419,7 +433,7 @@ The server's disks aren't encrypted at rest yet. We plan to add this before a pu
 
 ### Where your data is processed
 
-Our server is located in the United Arab Emirates. Cloudflare, Google, Microsoft, Automattic and Apple operate worldwide, so data they handle may be processed outside the UAE. When personal data leaves the UAE, we rely on the protections in the providers' own data processing terms and on the cross-border transfer rules of the UAE Personal Data Protection Law.
+Our server is located in the United Arab Emirates. Cloudflare, Google, Microsoft, Automattic, Apple and, if you link it, Interactive Brokers operate worldwide, so data they handle may be processed outside the UAE. When personal data leaves the UAE, we rely on the protections in the providers' own data processing terms and on the cross-border transfer rules of the UAE Personal Data Protection Law.
 
 ## How long we keep data
 
@@ -448,7 +462,8 @@ Our server is located in the United Arab Emirates. Cloudflare, Google, Microsoft
 | Sign-up, email-code and other sign-in steps | Minutes (see [How you sign in](#how-you-sign-in)). |
 | Cloud suggestions requests | Not kept. Our service answers each request and forgets it. Cloudflare's rate limit counts by IP address last about a minute, and AI Gateway keeps only totals. On your iPhone, Hasala keeps each answer for up to 30 days, so that it doesn't ask about the same name twice. An answer you turned down with Not this is kept on that iPhone until your account's data leaves it, so that Hasala doesn't ask Cloudflare about that name again. |
 | Bank texts | Not stored. Texts that don't look like payments are dropped at once. From a text that does, Hasala keeps only the details listed in [Bank texts](#bank-texts), as sealed transactions, until you delete your account. Archiving a transaction hides it but doesn't delete it. The facts in [What Hasala keeps about your texts](#what-hasala-keeps-about-your-texts) stay on that iPhone until you sign out on it, delete your account or delete the app. Each time is replaced by the next one, the daily counts are kept for 30 days, the time a test started is deleted the next time Hasala reads these facts after its 10 minutes end, and the note about texts that arrived before the first unlock is deleted once Hasala has told you about them or added them to the count. What Hasala learns about how your banks' texts are laid out is held in memory only, until Hasala closes. iOS can keep the secret key in the Keychain after you delete the app. Hasala deletes the key when you sign out or delete your account, and replaces a key it finds left behind the next time it is installed and opened. A key left behind holds nothing from your texts. |
-| Data on your iPhone | Until you delete your account. Signing out keeps your data on the iPhone. Deleting the app removes it from the iPhone. |
+| Interactive Brokers link | The token and Flex Query ID stay in this iPhone's Keychain until you remove the link, sign out or delete your account, or Hasala's data is erased from this iPhone. The facts this iPhone keeps about the link go at the same time. The report isn't stored. What Hasala keeps from it is sealed data: removing the link takes it off your screens, and it stays in your sealed data until you delete your account. |
+| Data on your iPhone | Until you delete your account. Signing out keeps your data on the iPhone, except an Interactive Brokers token and Flex Query ID, which it deletes. Deleting the app removes Hasala's data from the iPhone; what iOS keeps in the Keychain is erased the next time Hasala is installed and opened. |
 | If we reset or end the beta | Accounts and their data are deleted from our server, as when you delete your account. Encrypted backups expire within 30 days. Where we can, we tell you in the app or by email first, so that you can export your data. |
 
 ## Deleting your account
@@ -469,7 +484,8 @@ Some things remain for a while afterwards:
 - admin records that refer to you by an internal ID only, for up to 400 days;
 - Apple's TestFlight record of you, until we remove you from the beta (after that, Apple's own retention applies);
 - Cloudflare's own records of delivering our emails, under Cloudflare's retention;
-- if you connected Outlook, Hasala's permission in your Microsoft account until you remove it at [account.live.com/consent/Manage](https://account.live.com/consent/Manage); and
+- if you connected Outlook, Hasala's permission in your Microsoft account until you remove it at [account.live.com/consent/Manage](https://account.live.com/consent/Manage);
+- if you linked Interactive Brokers, the token itself at Interactive Brokers, which keeps working until it expires or you delete it in Client Portal. Hasala deletes its own copy and can't cancel the token; and
 - if you used bank texts, the automation you made in the Shortcuts app, until you delete it there.
 
 Your passkey stays in your passkey manager until you delete it there, for example in the Passwords app. Step-by-step instructions are on our [Support](/support) page.
@@ -503,7 +519,7 @@ Under the UAE Personal Data Protection Law (Federal Decree-Law No. 45 of 2021), 
 
 ### Because we can't open your data
 
-Because your transactions, budget and plan are sealed, we can't read them, so we can't hand them over in readable form. You can export your transactions yourself from the app as a CSV file, under Profile › Settings › Export transactions. Your plan, rules and recurring items aren't included. What we can give you on request is the account data listed in [What we collect and why](#what-we-collect-and-why).
+Because your transactions, budget, plan and investments are sealed, we can't read them, so we can't hand them over in readable form. You can export your transactions yourself from the app as a CSV file, under Profile › Settings › Export transactions. Your plan, rules, recurring items and investments aren't included. What we can give you on request is the account data listed in [What we collect and why](#what-we-collect-and-why).
 
 ### How to exercise your rights
 

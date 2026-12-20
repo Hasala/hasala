@@ -14,11 +14,20 @@ public struct CivilDate: Sendable, Hashable, Comparable, CustomStringConvertible
     self.day = day
   }
 
-  public init?(wire s: String) {
+  // The years a date on the wire may name: 2000 through 2099, for every date in the op log but one.
+  public static let wireYears: ClosedRange<Int> = 2000...2099
+  // The one exception, holding_event.on: 1900 through 2099, so a purchase can predate 2000. The
+  // range ships with the kind, so it is read with init?(wire:years:) wherever that field is read.
+  public static let holdingEventYears: ClosedRange<Int> = 1900...2099
+
+  public init?(wire s: String) { self.init(wire: s, years: CivilDate.wireYears) }
+
+  // A wire date, "YYYY-MM-DD", whose year must fall in `years`.
+  public init?(wire s: String, years: ClosedRange<Int>) {
     let u = Array(s.utf8)
     guard u.count == 10, u[4] == 0x2d, u[7] == 0x2d,
       let y = CivilDate.digits(u[0..<4]), let m = CivilDate.digits(u[5..<7]), let d = CivilDate.digits(u[8..<10]),
-      (2000...2099).contains(y)
+      years.contains(y)
     else { return nil }
     self.init(year: y, month: m, day: d)
   }

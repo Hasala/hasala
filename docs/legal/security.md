@@ -1,7 +1,7 @@
 ---
 title: "Security"
 description: "How Hasala protects your data, what its design can and can't defend against, and how to report a security problem to security@hasala.app."
-lastUpdated: 2026-10-31
+lastUpdated: 2026-12-20
 status: "final"
 plainWords: "Hasala reads your bank alerts and seals your money data on your iPhone, so our server stores only data it can't open. Your recovery phrase and passkey are what unlock it. If you find a security problem, email security@hasala.app. We won't take legal action against good-faith research that follows this policy."
 ---
@@ -17,6 +17,10 @@ This is a plain summary of Hasala's security design during the beta. It describe
 Hasala connects to your Gmail or Outlook with read-only access, from your iPhone. Your iPhone asks your mailbox only for messages from your banks' alert addresses, so the rest of your inbox is never downloaded. Your iPhone checks each message before it uses it. If Hasala can't be confident that a message really came from your bank, for example because it's in Spam or Junk Email, it waits in your review. Mail that turns out not to be from a bank at all is set aside. How Hasala decides may change as we learn how each bank sends its mail. The access tokens live in your iPhone's Keychain and are never sent to our server. Raw bank emails are not stored in your Hasala data and are never sent to us.
 
 If you use bank texts instead of email, an automation you make in Apple's Shortcuts app hands each text you receive that contains a full stop, as bank payment texts usually do, to Hasala on your iPhone. Hasala reads it there, keeps only the details of texts that look like payments, and drops every other text at once without storing it. No text is sent to our server or anyone else. A bank text files a payment by itself when Hasala's rules for that bank read it, or when Hasala's two readers agree on its amount, currency and direction. At the time of writing, Hasala has rules for texts from Dubai Islamic Bank (DIB) and Emirates NBD; a payment text from any other bank is read by the two readers. Hasala doesn't check the sender name or the card, because a text's sender name can be faked and iOS may show a faked text in your bank's own thread. So someone who sends you a text worded like your bank's can add a payment that files itself. Any other payment text, and any text you paste, waits for you in Review. If you see a payment you don't recognise, check it against your bank's app and archive it in Hasala. See [Bank texts](/privacy#bank-texts).
+
+### An Interactive Brokers report is read on your iPhone
+
+If you link Interactive Brokers, your iPhone asks Interactive Brokers directly for a report you set up there, over an encrypted connection, and reads it on your iPhone. The token and the Flex Query ID live in your iPhone's Keychain, on that device only, and are sent only to Interactive Brokers, never to our server. Hasala sends them to that one address and follows no redirect. The connection keeps no cookies or cache, and Hasala logs nothing from it. The report is not stored and is never sent to us. It names your account and can name you; Hasala keeps neither. What Hasala keeps from it is sealed before it syncs. See [Interactive Brokers](/privacy#interactive-brokers).
 
 ### Sorting happens on your iPhone
 
@@ -34,7 +38,7 @@ If you turn on Cloud suggestions, the order becomes: your rules, the built-in li
 
 ### Your data is sealed before it syncs
 
-Your transactions, amounts, merchants, categories, budgets, bills and rules are encrypted on your iPhone before they leave it. Our server can't read them. In other words, they're end-to-end encrypted: each change is sealed on your iPhone with authenticated encryption, and only your devices hold the keys.
+Your transactions, amounts, merchants, categories, budgets, bills, rules and investments are encrypted on your iPhone before they leave it. Our server can't read them. In other words, they're end-to-end encrypted: each change is sealed on your iPhone with authenticated encryption, and only your devices hold the keys.
 
 - The server checks that every upload is sealed and refuses anything that isn't.
 - Each change is chained to the one before it. Your devices can tell if a sealed change was altered, moved or inserted by someone without your keys. If that happens, they set it aside and warn you.
@@ -81,6 +85,7 @@ No design is perfect. These are the limits we know about and accept during the b
 - **Metadata.** Our server and Cloudflare can see when you sync, roughly how much data you store, your IP address, and when something changes in your Gmail or a new message arrives in your Outlook. Because your iPhone uploads soon after a bank alert or a bank text arrives, they can also tell roughly when, and how often, you get them. They can't see what the mail or text says or what your transactions are.
 - **Your mailbox address.** Google sends your Gmail address to our server each time something changes in your Gmail. With Outlook, our server sees your address only once, when you connect. We keep only a keyed hash: of your Gmail address, and for Outlook of Microsoft's identifier for your account (of your address on a connection made before 31 October 2026). The server still sees your address briefly.
 - **Outlook access you've given us.** Microsoft doesn't let an app withdraw its own permission. When you disconnect Outlook, Hasala deletes its tokens from your iPhone, but the permission stays in your Microsoft account until you remove it at [account.live.com/consent/Manage](https://account.live.com/consent/Manage).
+- **Your Interactive Brokers token.** Interactive Brokers accepts the token only in the address of each request. It travels inside the encrypted connection, but Interactive Brokers' own systems may record it. Anyone who has the token and a Flex Query ID can fetch that report until the token expires. Removing the link deletes Hasala's copy; it can't cancel the token, so delete it in Client Portal when you no longer need it. Your network can see that your iPhone connects to Interactive Brokers, not what is sent.
 - **Your recovery phrase is your account.** Anyone who has your 12 words and can sign in, or can get a code from your email, can read your data and add devices. Making a new phrase stops the old words from working with our server (our encrypted backups keep the old recovery data for up to 30 days), but it can't take back what someone already got with them. If you think someone has seen your words, the fix is to create a new account.
 - **Your Apple Account.** Your passkey syncs through iCloud Keychain. Someone who can sign in to your Apple Account and knows one of your device passcodes can get into Hasala as you. Keep two-factor authentication on.
 - **An unlocked iPhone.** Anyone who can unlock your iPhone can open Hasala. App lock hides Hasala until you unlock it with Face ID, Touch ID or your passcode. It doesn't change how your data is encrypted.
@@ -129,7 +134,7 @@ There is no paid bug bounty during the beta.
 
 ### Out of scope
 
-- Services run by Cloudflare, Google, Microsoft or Apple. Please report problems with those to them.
+- Services run by Cloudflare, Google, Microsoft, Apple or Interactive Brokers. Please report problems with those to them.
 - Attacks that need physical access to an unlocked iPhone, or a jailbroken iPhone, unless they break a protection we describe above.
 - Limits already listed in [What the design doesn't protect against](#what-the-design-doesnt-protect-against), unless you find a way to make them worse.
 - Denial of service, load testing or spam.
@@ -154,7 +159,7 @@ Acting in good faith means that you:
 - don't use or share what you find beyond what's needed to show the problem; and
 - give us reasonable time to fix the issue before telling anyone else.
 
-This safe harbour covers only claims we control. It can't bind Cloudflare, Google, Microsoft, Apple or any authority.
+This safe harbour covers only claims we control. It can't bind Cloudflare, Google, Microsoft, Apple, Interactive Brokers or any authority.
 
 ## Contact
 

@@ -21,7 +21,7 @@
     }
 
     enum Area: String, CaseIterable {
-      case join, setup, mail, signIn, home, activity, plan, profile
+      case join, setup, mail, signIn, home, activity, plan, profile, investments
 
       var prefixes: Set<String> {
         switch self {
@@ -33,6 +33,7 @@
         case .activity: ["activity", "review", "search"]
         case .plan: ["plan"]
         case .profile: ["profile", "bills", "accounts"]
+        case .investments: ["investments"]
         }
       }
 
@@ -46,6 +47,7 @@
         case .activity: ScreenLaunch.activityScreens
         case .plan: ScreenLaunch.planScreens
         case .profile: ScreenLaunch.profileScreens
+        case .investments: ScreenLaunch.investmentsScreens
         }
       }
 

@@ -158,6 +158,8 @@ final class HomeViewModel: HomeModel {
       return .bills
     case "netWorth":
       return .accounts
+    case "investments":
+      return .investments
     case "toReview":
       app.startReview()
       return nil
@@ -188,7 +190,9 @@ final class HomeViewModel: HomeModel {
   static let projectPrefix = HomeWidgetKind.project.rawValue + "."
   static let goalPrefix = HomeWidgetKind.goal.rawValue + "."
 
-  static let widgetsWithDestinations: Set<String> = ["budgetPace", "today", "spentSoFar", "nextBill", "comingUp", "toReview"]
+  static let widgetsWithDestinations: Set<String> = [
+    "budgetPace", "today", "spentSoFar", "nextBill", "comingUp", "toReview", "investments",
+  ]
 
   func widgetOpens(_ id: String) -> Bool {
     if id == "netWorth" { return BuildSurface.showsUnfinished || !app.store.state.accounts.isEmpty }

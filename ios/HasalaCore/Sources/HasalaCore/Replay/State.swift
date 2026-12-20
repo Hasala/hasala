@@ -756,6 +756,145 @@ public struct MerchantRejection: Sendable, Equatable, Codable {
   }
 }
 
+// Investments. Money is in minor units (hundredths), units and prices in micro units (millionths).
+// The fold validates and stores; the sums live in the Kit engine.
+public struct Holding: Sendable, Equatable, Codable {
+  public var id: String
+  public var name: String
+  public var kind: String
+  public var currency: String
+  public var place: String?
+  public var symbol: String?
+  public var market: String?
+  public var instrument: String?
+  public var capMinor: Int64?
+  public var discountBp: Int64?
+  public var note: String?
+  public var active: Bool
+  public var firstSeq: Int64
+
+  public init(
+    id: String, name: String, kind: String, currency: String, place: String? = nil, symbol: String? = nil, market: String? = nil,
+    instrument: String? = nil, capMinor: Int64? = nil, discountBp: Int64? = nil, note: String? = nil, active: Bool, firstSeq: Int64
+  ) {
+    self.id = id
+    self.name = name
+    self.kind = kind
+    self.currency = currency
+    self.place = place
+    self.symbol = symbol
+    self.market = market
+    self.instrument = instrument
+    self.capMinor = capMinor
+    self.discountBp = discountBp
+    self.note = note
+    self.active = active
+    self.firstSeq = firstSeq
+  }
+}
+
+public struct HoldingEvent: Sendable, Equatable, Codable {
+  public var id: String
+  public var holding: String
+  public var on: String
+  public var kind: String
+  public var unitsMicro: Int64?
+  public var amountMinor: Int64?
+  public var priceMicro: Int64?
+  public var valueMinor: Int64?
+  public var note: String?
+  public var void: Bool
+  // The seq at which this id first appeared. A later write of the same id (a void, say) changes the
+  // fields and keeps this, so the event keeps its place among others dated the same day.
+  public var firstSeq: Int64
+
+  public init(
+    id: String, holding: String, on: String, kind: String, unitsMicro: Int64? = nil, amountMinor: Int64? = nil,
+    priceMicro: Int64? = nil, valueMinor: Int64? = nil, note: String? = nil, void: Bool, firstSeq: Int64
+  ) {
+    self.id = id
+    self.holding = holding
+    self.on = on
+    self.kind = kind
+    self.unitsMicro = unitsMicro
+    self.amountMinor = amountMinor
+    self.priceMicro = priceMicro
+    self.valueMinor = valueMinor
+    self.note = note
+    self.void = void
+    self.firstSeq = firstSeq
+  }
+}
+
+public struct BrokerPosition: Sendable, Equatable, Codable {
+  public var key: String
+  public var symbol: String
+  public var name: String
+  public var market: String?
+  public var asset: String
+  public var currency: String
+  public var unitsMicro: Int64
+  public var priceMicro: Int64
+  public var costMinor: Int64
+
+  public init(
+    key: String, symbol: String, name: String, market: String? = nil, asset: String, currency: String, unitsMicro: Int64,
+    priceMicro: Int64, costMinor: Int64
+  ) {
+    self.key = key
+    self.symbol = symbol
+    self.name = name
+    self.market = market
+    self.asset = asset
+    self.currency = currency
+    self.unitsMicro = unitsMicro
+    self.priceMicro = priceMicro
+    self.costMinor = costMinor
+  }
+}
+
+public struct BrokerCash: Sendable, Equatable, Codable {
+  public var currency: String
+  public var amountMinor: Int64
+
+  public init(currency: String, amountMinor: Int64) {
+    self.currency = currency
+    self.amountMinor = amountMinor
+  }
+}
+
+// The statement kept for one connection: its removal, which is final, or else the live statement
+// with the greatest (as_of, log position). `removed` means the connection was removed and there is
+// nothing to show for it: a removal carries no positions and no cash.
+public struct BrokerStatement: Sendable, Equatable, Codable {
+  public var id: String
+  public var connection: String
+  public var broker: String
+  public var label: String
+  public var asOf: String
+  public var base: String
+  public var positions: [BrokerPosition]
+  public var cash: [BrokerCash]
+  public var removed: Bool
+  public var atSeq: Int64
+
+  public init(
+    id: String, connection: String, broker: String, label: String, asOf: String, base: String, positions: [BrokerPosition],
+    cash: [BrokerCash], removed: Bool, atSeq: Int64
+  ) {
+    self.id = id
+    self.connection = connection
+    self.broker = broker
+    self.label = label
+    self.asOf = asOf
+    self.base = base
+    self.positions = positions
+    self.cash = cash
+    self.removed = removed
+    self.atSeq = atSeq
+  }
+}
+
 public struct State: Sendable, Equatable, Codable {
   public var txns: OrderedDictionary<String, Txn> = [:]
   public var liveByIngestID: OrderedDictionary<String, String> = [:]
@@ -787,6 +926,9 @@ public struct State: Sendable, Equatable, Codable {
   public var accounts: OrderedDictionary<String, Account> = [:]
   public var cards: OrderedDictionary<String, CardLink> = [:]
   public var checkins: OrderedDictionary<String, Checkin> = [:]
+  public var holdings: OrderedDictionary<String, Holding> = [:]
+  public var holdingEvents: OrderedDictionary<String, HoldingEvent> = [:]
+  public var brokerStatements: OrderedDictionary<String, BrokerStatement> = [:]
   public var mailboxRetirements: [MailboxRetirement] = []
   public var byDedupeKey: OrderedDictionary<String, String> = [:]
   public var copyCandidates: OrderedDictionary<ExactKey, [String]> = [:]

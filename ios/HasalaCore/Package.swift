@@ -25,7 +25,7 @@ let libraries = [
   "CoreReplay", "CoreInvariants", "CoreCategorize", "CoreDomain",
   "CoreStore", "CoreProjection",
   "CoreSync", "CoreOutbox", "CoreMailbox",
-  "HasalaModel", "HasalaKeychain", "CoreTestSupport", "CoreSoftAuth", "HasalaCloud",
+  "HasalaModel", "HasalaKeychain", "CoreTestSupport", "CoreSoftAuth", "HasalaCloud", "CoreBrokers",
 ]
 let unitTested = libraries.filter { $0 != "CoreResources" && $0 != "CoreTestSupport" }
 
@@ -85,6 +85,7 @@ let package = Package(
     core("HasalaModel", "Model", ["CoreCategorize"]),
     core("HasalaKeychain", "Keychain", ["CorePrimitives", "CoreStore"]),
     core("HasalaCloud", "Cloud", ["CoreCategorize"]),
+    core("CoreBrokers", "Brokers", ["CoreTime"]),
 
     .systemLibrary(name: "HasalaICU", path: "Sources/HasalaICU"),
 

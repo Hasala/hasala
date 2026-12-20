@@ -38,6 +38,9 @@ public enum OpType: String, CaseIterable, Sendable, Hashable {
   case mailboxRetired = "mailbox_retired"
   case txnCopyResolved = "txn_copy_resolved"
   case merchantCategoryRejected = "merchant_category_rejected"
+  case holdingSet = "holding_set"
+  case holdingEvent = "holding_event"
+  case brokerStatement = "broker_statement"
 
   public static let reserved: [String] = ["profile_set"]
 
@@ -47,7 +50,8 @@ public enum OpType: String, CaseIterable, Sendable, Hashable {
     case .bankDeclared, .budgetSplitSet, .categoryDefined: 3
     case .budgetSet, .budgetMoved, .incomeSourceSet, .categoryPlanRoleSet, .billSet, .billOccurrenceSet,
       .accountSet, .cardLinked, .accountCheckin, .txnAnnotated, .merchantNamed, .senderTrustSet,
-      .projectDefined, .goalDefined, .mailboxRetired, .txnCopyResolved, .merchantCategoryRejected:
+      .projectDefined, .goalDefined, .mailboxRetired, .txnCopyResolved, .merchantCategoryRejected,
+      .holdingSet, .holdingEvent, .brokerStatement:
       4
     default: 1
     }
@@ -67,7 +71,14 @@ public enum OpType: String, CaseIterable, Sendable, Hashable {
     }
   }
 
-  public var travelsAlone: Bool { self == .merchantCategoryRejected }
+  // A kind added at schema 4 with no bump. The pusher gives each such op a blob of its own, so a
+  // build that does not know the kind sets aside that blob and nothing else.
+  public var travelsAlone: Bool {
+    switch self {
+    case .merchantCategoryRejected, .holdingSet, .holdingEvent, .brokerStatement: true
+    default: false
+    }
+  }
 
   public var carriesIngestID: Bool { self == .txnIngested || self == .txnSuperseded }
 }

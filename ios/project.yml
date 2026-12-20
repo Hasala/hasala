@@ -87,6 +87,8 @@ targets:
       - package: HasalaCore
         product: CoreMailbox
       - package: HasalaCore
+        product: CoreBrokers
+      - package: HasalaCore
         product: HasalaModel
       - package: HasalaCore
         product: HasalaCloud

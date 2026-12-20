@@ -186,6 +186,7 @@ struct LaunchView: View {
         graph.app.reviewOrder = order
       }
       graph.app.cloudSort = MockCloudSortController.fromLaunchArguments(arguments)
+      graph.app.brokers = MockBrokerConnector(store: graph.app.store)
       launch?.open(graph)
       if let card = arguments.launchValue(after: reviewStartArgument) {
         // The Review tab deals its first deck at this card, as a tap on Home's review links would.

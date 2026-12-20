@@ -98,6 +98,45 @@ extension State {
         ])
       }))
     }
+    // Investments: each section is written only when it holds something, so a log with none of
+    // these ops keeps the witness it had before the kinds existed.
+    if !holdings.isEmpty {
+      o.append(("holdings", pairs(holdings) { h in
+        obj([
+          "active": .bool(h.active), "cap_minor": h.capMinor.map(dec) ?? .null, "currency": .string(h.currency),
+          "discount_bp": h.discountBp.map(num) ?? .null, "first_seq": dec(h.firstSeq), "id": .string(h.id),
+          "instrument": str(h.instrument), "kind": .string(h.kind), "market": str(h.market), "name": .string(h.name),
+          "note": str(h.note), "place": str(h.place), "symbol": str(h.symbol),
+        ])
+      }))
+    }
+    if !holdingEvents.isEmpty {
+      o.append(("holding_events", pairs(holdingEvents) { v in
+        obj([
+          "amount_minor": v.amountMinor.map(dec) ?? .null, "first_seq": dec(v.firstSeq), "holding": .string(v.holding),
+          "id": .string(v.id), "kind": .string(v.kind), "note": str(v.note), "on": .string(v.on),
+          "price_micro": v.priceMicro.map(dec) ?? .null, "units_micro": v.unitsMicro.map(dec) ?? .null,
+          "value_minor": v.valueMinor.map(dec) ?? .null, "void": .bool(v.void),
+        ])
+      }))
+    }
+    if !brokerStatements.isEmpty {
+      o.append(("broker_statements", pairs(brokerStatements) { s in
+        obj([
+          "as_of": .string(s.asOf), "at_seq": dec(s.atSeq), "base": .string(s.base), "broker": .string(s.broker),
+          "cash": .array(s.cash.map { c in obj(["amount_minor": dec(c.amountMinor), "currency": .string(c.currency)]) }),
+          "connection": .string(s.connection), "id": .string(s.id), "label": .string(s.label),
+          "positions": .array(s.positions.map { q in
+            obj([
+              "asset": .string(q.asset), "cost_minor": dec(q.costMinor), "currency": .string(q.currency), "key": .string(q.key),
+              "market": str(q.market), "name": .string(q.name), "price_micro": dec(q.priceMicro), "symbol": .string(q.symbol),
+              "units_micro": dec(q.unitsMicro),
+            ])
+          }),
+          "removed": .bool(s.removed),
+        ])
+      }))
+    }
     if !byDedupeKey.isEmpty { o.append(("byDedupeKey", pairs(byDedupeKey) { .string($0) })) }
     if !mailboxRetirements.isEmpty {
       o.append(("mailboxRetirements", .array(mailboxRetirements.map { r in

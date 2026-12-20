@@ -19,6 +19,7 @@ public final class InMemoryLedger: LedgerStore {
     var projects: (before: [Project], after: [Project])?
     var unread: (before: [UnreadMail], after: [UnreadMail])?
     var unreadTexts: (before: [UnreadText], after: [UnreadText])?
+    var investments: (before: InvestmentsState, after: InvestmentsState)?
     var sortOrder: [TxnID: (before: Int?, after: Int?)] = [:]
   }
 
@@ -27,6 +28,8 @@ public final class InMemoryLedger: LedgerStore {
   private var nextManual = 1
   private var nextBill = 1
   private var nextCategory = 1
+  private var nextHolding = 1
+  private var nextHoldingEvent = 1
   private var sortOrder: [TxnID: Int] = [:]
   private var nextSort = 0
   private var keptCopies = Set<TxnID>()
@@ -49,6 +52,7 @@ public final class InMemoryLedger: LedgerStore {
     var touchedPlan = false, touchedBills = false, touchedCandidates = false, touchedRules = false
     var touchedProjects = false
     var touchedUnread = false
+    var touchedInvestments = false
     var title: String?
     var batch = false
     var order = sortOrder
@@ -530,6 +534,14 @@ public final class InMemoryLedger: LedgerStore {
     case .setDisplayName(let name):
       s.profile.displayName = name
       title = nil
+
+    case .addHolding, .editHolding, .removeHolding, .addHoldingEvent, .voidHoldingEvent, .importBrokerStatement,
+      .removeBrokerConnection:
+      touchedInvestments = true
+      let taken = s.investments
+      title = try InvestmentsEdit.apply(edit, to: &s.investments, today: today) { new in
+        mintInvestmentID(new, taken: taken)
+      }
     }
 
     MockReach.refresh(&s, sortOrder: order, keptCopies: kept)
@@ -558,6 +570,7 @@ public final class InMemoryLedger: LedgerStore {
       record.unread = (before.unreadMail, s.unreadMail)
       record.unreadTexts = (before.unreadTexts, s.unreadTexts)
     }
+    if touchedInvestments { record.investments = (before.investments, s.investments) }
     let token = UndoToken(id: nextToken, title: title, batch: batch)
     nextToken += 1
     undoRecords[token.id] = record
@@ -568,6 +581,20 @@ public final class InMemoryLedger: LedgerStore {
     while state.category("c_mock\(nextCategory)") != nil { nextCategory += 1 }
     defer { nextCategory += 1 }
     return "c_mock\(nextCategory)"
+  }
+
+  /// Holdings are "holding-1", "holding-2"… and their entries "holding-event-1"…, skipping any id in use.
+  private func mintInvestmentID(_ new: InvestmentsEdit.NewID, taken: InvestmentsState) -> String {
+    switch new {
+    case .holding:
+      while taken.holding("holding-\(nextHolding)") != nil { nextHolding += 1 }
+      defer { nextHolding += 1 }
+      return "holding-\(nextHolding)"
+    case .event:
+      while taken.event("holding-event-\(nextHoldingEvent)") != nil { nextHoldingEvent += 1 }
+      defer { nextHoldingEvent += 1 }
+      return "holding-event-\(nextHoldingEvent)"
+    }
   }
 
   public func undo(_ token: UndoToken) {
@@ -607,6 +634,17 @@ public final class InMemoryLedger: LedgerStore {
     if let (old, new) = r.projects { Self.revertElements(&s.projects, before: old, after: new) }
     if let (old, new) = r.unread { Self.revertElements(&s.unreadMail, before: old, after: new) }
     if let (old, new) = r.unreadTexts { Self.revertElements(&s.unreadTexts, before: old, after: new) }
+    if let (old, new) = r.investments {
+      Self.revertElements(&s.investments.holdings, before: old.holdings, after: new.holdings)
+      Self.revertElements(&s.investments.events, before: old.events, after: new.events)
+      Self.revertElements(&s.investments.statements, before: old.statements, after: new.statements)
+      // A holding the edit added goes with its undo even if it was edited since, and its entries with it.
+      let added = Set(new.holdings.map(\.id)).subtracting(old.holdings.map(\.id))
+      if !added.isEmpty {
+        s.investments.holdings.removeAll { added.contains($0.id) }
+        s.investments.events.removeAll { added.contains($0.holding) }
+      }
+    }
     for (id, o) in r.sortOrder where sortOrder[id] == o.after { sortOrder[id] = o.before }
     MockReach.refresh(&s, sortOrder: sortOrder, keptCopies: keptCopies)
     state = s

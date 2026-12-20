@@ -718,6 +718,9 @@ final class LiveAccountService: AccountService {
   private func left() async {
     await hooks.left()
     BankTextsDeviceData.forget(secrets: env.secrets.store, facts: bankTextFacts, marker: bankTextMarker)
+    // A broker token belongs to the account that left: whoever signs in next on this iPhone must not
+    // inherit it. The runtime is closed by now, so no fetch can write it back.
+    LiveBrokerConnector.forgetDeviceData(secrets: env.secrets.store)
   }
 
   func signOut() async {

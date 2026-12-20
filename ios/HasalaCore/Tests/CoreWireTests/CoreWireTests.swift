@@ -26,18 +26,29 @@ let rateSet = #"{"v":4,"type":"rate_set","op_id":"01J0000000000000000000000R","a
 // WireSpec.swift.
 @Suite("CoreWire: registry")
 struct RegistryTests {
-  @Test("31 types in 00 §3's wire order, then mailbox_retired, txn_copy_resolved and merchant_category_rejected; profile_set is reserved")
+  @Test(
+    "34 types in 00 §3's wire order, then mailbox_retired, txn_copy_resolved, merchant_category_rejected and the three investment kinds; profile_set is reserved"
+  )
   func order() {
-    #expect(OpType.allCases.count == 31)
+    #expect(OpType.allCases.count == 34)
     #expect(
       OpType.allCases.dropFirst(14).map(\.rawValue) == [
         "budget_set", "budget_moved", "income_source_set", "category_plan_role_set", "bill_set",
         "bill_occurrence_set", "account_set", "card_linked", "account_checkin", "txn_annotated", "merchant_named",
         "sender_trust_set", "project_defined", "goal_defined", "mailbox_retired", "txn_copy_resolved",
-        "merchant_category_rejected",
+        "merchant_category_rejected", "holding_set", "holding_event", "broker_statement",
       ])
-    #expect(OpType.allCases.filter(\.travelsAlone) == [.merchantCategoryRejected])
-    #expect(OpType.merchantCategoryRejected.isParentFree && OpType.merchantCategoryRejected.minVersion == 4)
+    // The kinds added at schema 4 with no bump, each in a blob of its own.
+    let alone: [OpType] = [.merchantCategoryRejected, .holdingSet, .holdingEvent, .brokerStatement]
+    #expect(OpType.allCases.filter(\.travelsAlone) == alone)
+    #expect(Array(OpType.allCases.suffix(4)) == alone)
+    for t in alone {
+      #expect(t.isParentFree && t.entityKind == nil, "\(t)")
+      #expect(t.minVersion == 4, "\(t)")
+    }
+    #expect(OpType(rawValue: "holding_set") == .holdingSet)
+    #expect(OpType(rawValue: "holding_event") == .holdingEvent)
+    #expect(OpType(rawValue: "broker_statement") == .brokerStatement)
     #expect(OpType(rawValue: "profile_set") == nil)
     #expect(OpType.reserved == ["profile_set"])
     #expect(SchemaVersion.current == 4 && SchemaVersion.author == 4)
@@ -104,6 +115,29 @@ struct OpCodecTests {
   func minVersion() {
     let early = #"{"v":3,"type":"merchant_named","op_id":"m","authored_at":"2026-06-05T10:00:00Z","payload":{}}"#
     #expect(decodeError(blob(3, [early])) == .setAside("op 0: type merchant_named requires schema v4"))
+  }
+
+  @Test("the investment kinds: schema 4 only, parent-free, no ingest id, and they round-trip", arguments: ["holding_set", "holding_event", "broker_statement"])
+  func investmentEnvelope(_ type: String) throws {
+    func op(_ v: Int, _ extra: String = "") -> String {
+      #"{"v":\#(v),"type":"\#(type)","op_id":"01J0000000000000000000000V","authored_at":"2026-10-09T10:00:00Z"\#(extra),"payload":{"id":"x"}}"#
+    }
+    let ops = try OpCodec.decodeBlobOps(blob(4, [op(4)]))
+    #expect(ops.count == 1 && ops[0].type == OpType(rawValue: type) && ops[0].entity == nil && ops[0].parentVersion == nil)
+    #expect(
+      String(decoding: try OpCodec.encodeBlobOps(ops), as: UTF8.self)
+        == #"{"v":4,"kind":"ops","ops":[{"v":4,"type":"\#(type)","op_id":"01J0000000000000000000000V","authored_at":"2026-10-09T10:00:00.000Z","parent_version":null,"payload":{"id":"x"}}]}"#
+    )
+    #expect(decodeError(blob(3, [op(3)])) == .setAside("op 0: type \(type) requires schema v4"))
+    #expect(
+      decodeError(blob(4, [op(4, #","entity":{"kind":"holding","id":"x"}"#)]))
+        == .setAside("op 0: \(type) is parent-free and must not name an entity"))
+    #expect(
+      decodeError(blob(4, [op(4, #","parent_version":1"#)])) == .setAside("op 0: \(type) is parent-free and must not carry a parent_version"))
+    #expect(decodeError(blob(4, [op(4, #","ingest_id":null"#)])) == .setAside("op 0: \(type) must not carry an ingest_id, got null"))
+    // A build from before the kind existed reads the type as unknown and sets the blob aside: nothing else.
+    let unknown = op(4).replacingOccurrences(of: type, with: type + "_x")
+    #expect(decodeError(blob(4, [unknown])) == .setAside(#"op 0: unknown type "\#(type)_x""#))
   }
 
   @Test("the oracle's messages for each envelope rule", arguments: [

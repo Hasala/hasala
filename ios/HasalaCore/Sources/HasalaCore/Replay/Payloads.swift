@@ -166,6 +166,66 @@ enum P {
     return s
   }
 
+  // A short note: 1-280 bytes, under the Note rule (no forbidden scalar but the line feed).
+  static func shortNote(_ v: JSONValue?, _ what: String) throws(PayloadError) -> String {
+    guard let s = v?.stringValue, (1...Grammar.shortNoteMaxBytes).contains(s.utf8.count) else {
+      throw PayloadError("\(what) must be 1-\(Grammar.shortNoteMaxBytes) bytes, got \(showValue(v))")
+    }
+    if let bad = TextRules.checkNote(s) { throw PayloadError("\(what) is not a Note (\(bad))") }
+    return s
+  }
+
+  static func symbol(_ v: JSONValue?, _ what: String) throws(PayloadError) -> String {
+    guard let s = v?.stringValue, Grammar.isSymbol(s) else {
+      throw PayloadError("\(what) must be 1-16 bytes of A-Z, 0-9, dot and hyphen, got \(showValue(v))")
+    }
+    return s
+  }
+
+  static func market(_ v: JSONValue?, _ what: String) throws(PayloadError) -> String {
+    guard let s = v?.stringValue, Grammar.isMarket(s) else {
+      throw PayloadError("\(what) must be 1-16 bytes of A-Z, 0-9, dot, hyphen and space, with no space at either end, got \(showValue(v))")
+    }
+    return s
+  }
+
+  // A broker position's key: 1-40 bytes of printable ASCII, no space at either end.
+  static func brokerKey(_ v: JSONValue?, _ what: String) throws(PayloadError) -> String {
+    guard let s = v?.stringValue, Grammar.isBrokerKey(s) else {
+      throw PayloadError(
+        "\(what) must be 1-\(Grammar.brokerKeyMaxBytes) bytes of printable ASCII with no space at either end, got \(showValue(v))")
+    }
+    return s
+  }
+
+  // A broker position's symbol: 1-16 bytes, no forbidden scalar, no space at either end.
+  static func brokerSymbol(_ v: JSONValue?, _ what: String) throws(PayloadError) -> String {
+    guard let s = v?.stringValue, Grammar.isBrokerSymbol(s) else {
+      throw PayloadError(
+        "\(what) must be 1-\(Grammar.brokerSymbolMaxBytes) bytes with no forbidden scalar and no space at either end, got \(showValue(v))"
+      )
+    }
+    return s
+  }
+
+  // Units and prices in millionths: a decimal-integer string, spelt the way money is.
+  static func microV4(_ v: JSONValue?, _ what: String, positive: Bool = false, signed: Bool = false)
+    throws(PayloadError) -> Int64
+  {
+    guard let s = v?.stringValue else { throw PayloadError("\(what) must be a decimal string, got \(showValue(v))") }
+    let n: Int64
+    do {
+      n = try MoneyGrammar.parseV4(s, allowNegative: signed)
+    } catch {
+      switch error {
+      case .exceedsInt64: throw PayloadError("\(what): exceeds int64")
+      default: throw PayloadError("\(what) is not a micro amount: \(showValue(v))")
+      }
+    }
+    if positive, n <= 0 { throw PayloadError("\(what) must be positive") }
+    return n
+  }
+
   static func categoryID(_ v: JSONValue?, _ what: String) throws(PayloadError) -> String {
     guard let s = v?.stringValue, Grammar.isCategoryID(s) else {
       throw PayloadError("\(what) must be a CategoryId, got \(showValue(v))")
@@ -191,6 +251,14 @@ enum P {
   static func civilDate(_ v: JSONValue?, _ what: String) throws(PayloadError) -> String {
     guard let s = v?.stringValue, Grammar.civilDate(s) != nil else {
       throw PayloadError("\(what) must be a CivilDate, got \(showValue(v))")
+    }
+    return s
+  }
+
+  // holding_event.on: a CivilDate from 1900-01-01 to 2099-12-31.
+  static func holdingEventDate(_ v: JSONValue?, _ what: String) throws(PayloadError) -> String {
+    guard let s = v?.stringValue, Grammar.holdingEventDate(s) != nil else {
+      throw PayloadError("\(what) must be a CivilDate from 1900-01-01 to 2099-12-31, got \(showValue(v))")
     }
     return s
   }

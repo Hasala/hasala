@@ -1,12 +1,15 @@
 import GRDB
 
 public enum ProjectionSchema {
-  public static let version = 14
+  public static let version = 15
 
+  // A table that refers to another comes after it: create() drops them, and the projector empties
+  // them, in reverse.
   static let tables = [
     "projection_meta", "txn", "txn_alias", "txn_part", "category", "rule", "rule_pattern", "merchant_name", "merchant_rejection", "sender_trust", "project", "goal",
     "plan_cell", "plan_move", "income_source", "category_plan_role", "plan_overwrite", "budget_split", "rate", "account", "card",
-    "bill", "bill_resolution", "checkin", "fork_notice", "anomaly",
+    "bill", "bill_resolution", "checkin", "holding", "holding_event", "broker_statement", "broker_position", "broker_cash",
+    "fork_notice", "anomaly",
   ]
   static let views = ["money_line", "rule_stats"]
 
@@ -257,6 +260,27 @@ public enum ProjectionSchema {
       balance_minor INTEGER NOT NULL, source TEXT NOT NULL, resolution TEXT, adjustment_minor INTEGER,
       void INTEGER NOT NULL CHECK (void IN (0,1)), at_seq INTEGER NOT NULL);
     CREATE INDEX checkin_account ON checkin (account, as_of_ms DESC);
+
+    -- Investments. *_minor is hundredths of the currency, *_micro is millionths; both are whole numbers.
+    CREATE TABLE holding (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, currency TEXT NOT NULL, place TEXT, symbol TEXT,
+      market TEXT, instrument TEXT, cap_minor INTEGER, discount_bp INTEGER, note TEXT,
+      active INTEGER NOT NULL CHECK (active IN (0,1)), first_seq INTEGER NOT NULL);
+    CREATE TABLE holding_event (
+      id TEXT PRIMARY KEY, holding TEXT NOT NULL, on_date TEXT NOT NULL, kind TEXT NOT NULL, units_micro INTEGER,
+      amount_minor INTEGER, price_micro INTEGER, value_minor INTEGER, note TEXT,
+      void INTEGER NOT NULL CHECK (void IN (0,1)), seq INTEGER NOT NULL);
+    CREATE TABLE broker_statement (
+      connection TEXT PRIMARY KEY, id TEXT NOT NULL, broker TEXT NOT NULL, label TEXT NOT NULL, as_of TEXT NOT NULL,
+      base TEXT NOT NULL, removed INTEGER NOT NULL CHECK (removed IN (0,1)), seq INTEGER NOT NULL);
+    CREATE TABLE broker_position (
+      connection TEXT NOT NULL REFERENCES broker_statement(connection), ord INTEGER NOT NULL, key TEXT NOT NULL,
+      symbol TEXT NOT NULL, name TEXT NOT NULL, market TEXT, asset TEXT NOT NULL, currency TEXT NOT NULL,
+      units_micro INTEGER NOT NULL, price_micro INTEGER NOT NULL, cost_minor INTEGER NOT NULL,
+      PRIMARY KEY (connection, ord));
+    CREATE TABLE broker_cash (
+      connection TEXT NOT NULL REFERENCES broker_statement(connection), ord INTEGER NOT NULL, currency TEXT NOT NULL,
+      amount_minor INTEGER NOT NULL, PRIMARY KEY (connection, ord));
 
     CREATE TABLE fork_notice (ord INTEGER PRIMARY KEY, entity_kind TEXT NOT NULL, entity_id TEXT NOT NULL,
       winner_op TEXT NOT NULL, loser_op TEXT NOT NULL, at_seq INTEGER NOT NULL);

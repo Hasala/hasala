@@ -10,6 +10,8 @@ enum HomeRoute: Hashable {
   case accounts
   case insights
   case sortedForYou
+  case investments
+  case holding(HoldingID)
 }
 
 enum PlanRoute: Hashable {
@@ -60,6 +62,8 @@ enum ProfileRoute: Hashable {
   case privacy
   case help
   case deleteAccount
+  case investments
+  case holding(HoldingID)
 }
 
 enum SheetRoute: Hashable, Identifiable {
@@ -76,6 +80,11 @@ enum SheetRoute: Hashable, Identifiable {
   case addTransaction
   case addFromEmail(TxnID)
   case search
+  case addInvestment
+  case editHolding(HoldingID)
+  case updateHoldingValue(HoldingID)
+  case holdingEvent(HoldingID, HoldingEventKind)
+  case connectBroker
 
   var id: String {
     switch self {
@@ -92,6 +101,11 @@ enum SheetRoute: Hashable, Identifiable {
     case .addTransaction: "addTransaction"
     case .addFromEmail(let id): "addFromEmail.\(id)"
     case .search: "search"
+    case .addInvestment: "addInvestment"
+    case .editHolding(let id): "editHolding.\(id)"
+    case .updateHoldingValue(let id): "updateHoldingValue.\(id)"
+    case .holdingEvent(let id, let kind): "holdingEvent.\(id).\(kind.rawValue)"
+    case .connectBroker: "connectBroker"
     }
   }
 }

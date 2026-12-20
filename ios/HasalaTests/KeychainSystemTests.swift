@@ -23,6 +23,8 @@ struct KeychainSystemTests {
     .outlookClientState(userID: userID),
     .textKeySecret,
     .readerWordKey,
+    .flexToken(connection: "keychain-system-test"),
+    .flexQuery(connection: "keychain-system-test"),
   ]
 
   private let store = KeychainSecretStore(accessGroup: AppEnvironment.keychainGroup)

@@ -80,6 +80,8 @@ struct ProfileSheet: View {
           .presentationDetents([.large])
       case .moveMoney(let id):
         MoveMoneyHost(app: app, category: id)
+      case .addInvestment, .editHolding, .updateHoldingValue, .holdingEvent, .connectBroker:
+        InvestmentSheetHost(app: app, route: route)
       default:
         EmptyView()
       }
@@ -108,6 +110,10 @@ struct ProfileSheet: View {
             MoneyThingRow(plate: Self.tile(.bank, square: true), title: "Accounts",
                           detail: snap.accounts, hidden: model.hidden)
           }
+        }
+        row(.investments, id: "profile.investments") {
+          MoneyThingRow(plate: Self.tile(.investments, square: true), title: "Investments",
+                        detail: model.investmentsLine, hidden: model.hidden)
         }
         row(.bills, id: "profile.bills") {
           MoneyThingRow(plate: Self.tile(.receipt), title: "Recurring",
@@ -314,6 +320,10 @@ private struct ProfilePage: View {
       ConnectMailPage(app: app, provider: provider)
     case .accounts:
       AccountsView(app: app)
+    case .investments:
+      InvestmentsView(app: app)
+    case .holding(let id):
+      HoldingDetailView(app: app, holding: id)
     case .security:
       if let session { SecurityView(session: session, app: app) }
     case .editName:

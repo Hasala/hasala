@@ -1,5 +1,5 @@
 public enum HomeWidgetKind: String, Sendable, Hashable, CaseIterable, Codable, CanvasSized {
-  case spentSoFar, budgetPace, categoryWatch, nextBill, netWorth, comingUp, project, goal, toReview, today
+  case spentSoFar, budgetPace, categoryWatch, nextBill, netWorth, investments, comingUp, project, goal, toReview, today
 
   public enum Group: String, Sendable, Hashable, CaseIterable {
     case thisMonth, billsAndMoney, goalsAndHabits
@@ -18,14 +18,14 @@ public enum HomeWidgetKind: String, Sendable, Hashable, CaseIterable, Codable, C
   public var group: Group {
     switch self {
     case .spentSoFar, .budgetPace, .categoryWatch: .thisMonth
-    case .nextBill, .netWorth, .comingUp: .billsAndMoney
+    case .nextBill, .netWorth, .investments, .comingUp: .billsAndMoney
     case .project, .goal, .toReview, .today: .goalsAndHabits
     }
   }
 
   public var size: HomeWidget.Size {
     switch self {
-    case .budgetPace, .comingUp, .today: .medium
+    case .budgetPace, .investments, .comingUp, .today: .medium
     case .spentSoFar, .categoryWatch, .nextBill, .netWorth, .project, .goal, .toReview: .small
     }
   }
@@ -39,6 +39,7 @@ public enum HomeWidgetKind: String, Sendable, Hashable, CaseIterable, Codable, C
     case .categoryWatch: "Category watch"
     case .nextBill: "Next bill"
     case .netWorth: "Net worth"
+    case .investments: "Investments"
     case .comingUp: "Coming up"
     case .project: "Project"
     case .goal: "Goal"
@@ -54,6 +55,7 @@ public enum HomeWidgetKind: String, Sendable, Hashable, CaseIterable, Codable, C
     case .categoryWatch: "a category you pick"
     case .nextBill: "from bills Hasala found"
     case .netWorth: "after your first check-in"
+    case .investments: "worth against what you put in"
     case .comingUp: "bills and salary, next 14 days"
     case .project: "a project you pick"
     case .goal: "a savings goal you pick"
@@ -81,6 +83,7 @@ public enum HomeWidgetKind: String, Sendable, Hashable, CaseIterable, Codable, C
     switch self {
     case .nextBill: "Bills Hasala finds will show here."
     case .netWorth: "Your first account check-in fills this in."
+    case .investments: "Add an investment to fill this in."
     case .project: "Start a project in Plan."
     case .goal: "Add a savings goal in Plan."
     case .categoryWatch: "Set a category budget in Plan."

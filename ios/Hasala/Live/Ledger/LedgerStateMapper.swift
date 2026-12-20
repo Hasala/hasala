@@ -171,7 +171,8 @@ nonisolated enum LedgerStateMapper {
       projects: projects, goals: goals, rules: mappedRules, profile: c.profile, mailbox: c.mailbox, prefs: c.prefs,
       netWorth: netWorthHistory(accounts: liveAccounts, checkins: checkins, rates: rates, month: month),
       skippedReview: skipped(txns, c), rates: rates,
-      unreadMail: unreadMail, unreadTexts: unreadTexts, reading: c.reading)
+      unreadMail: unreadMail, unreadTexts: unreadTexts, reading: c.reading,
+      investments: investments(try r.investments()))
     return Mapped(state: state, candidates: feed.derived.candidates)
   }
 

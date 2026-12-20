@@ -1,7 +1,7 @@
 ---
 title: "Help and Support"
-description: "Answers for Hasala beta testers: connecting Gmail or Outlook, setting up bank texts, missing bank alerts, moving to a new iPhone, forgotten passwords, deleting your account and leaving the beta."
-lastUpdated: 2026-12-10
+description: "Answers for Hasala beta testers: connecting Gmail or Outlook, setting up bank texts, missing bank alerts, linking Interactive Brokers, moving to a new iPhone, forgotten passwords, deleting your account and leaving the beta."
+lastUpdated: 2026-12-20
 status: "final"
 plainWords: "Most problems are fixed by checking that your Gmail or Outlook is still connected and that your bank sends email alerts, or, if you use bank texts, that your automation in Shortcuts is still there. To move to a new iPhone, sign in with Face ID, or use your 12 words. If you can't get in at all, your 12 words and a code we email you are the way back. You can delete your account in the app at any time."
 ---
@@ -12,7 +12,7 @@ Hasala is an experimental beta: features change often, things can break, and dat
 
 ### What is Hasala?
 
-Hasala (حصّالة, "piggy bank") is a private budgeting app for iPhone in the UAE. It reads your bank alert emails from your Gmail or Outlook, or your bank's texts, on your iPhone and turns them into transactions. It then helps you plan your month, track bills and see where your money goes. Its App Store name is "Hasala Budgeting", but it isn't on the App Store yet: the beta runs on TestFlight. On your home screen it's just "Hasala".
+Hasala (حصّالة, "piggy bank") is a private budgeting app for iPhone in the UAE. It reads your bank alert emails from your Gmail or Outlook, or your bank's texts, on your iPhone and turns them into transactions. It then helps you plan your month, track bills and see where your money goes. It also shows what your investments are worth, from values you type in or, if you link Interactive Brokers, from its report. Its App Store name is "Hasala Budgeting", but it isn't on the App Store yet: the beta runs on TestFlight. On your home screen it's just "Hasala".
 
 ### How do I join the beta?
 
@@ -28,13 +28,15 @@ At the time of writing, Hasala reads alert emails from Dubai Islamic Bank (DIB),
 
 No. Hasala never connects to your bank and never asks for your bank details. It reads the alert emails your bank already sends to your Gmail or Outlook, with read-only access, or the texts your bank already sends to your iPhone.
 
+The one financial account Hasala can connect to is Interactive Brokers, and only if you link it. For that it asks for a Flex Query ID and a token that you make in Client Portal, never your username or password. The token can only fetch reports: it can't place trades or move money.
+
 ### Can Hasala read my other emails?
 
 Your iPhone asks your mailbox only for messages from your banks' alert addresses, so the rest of your inbox is never downloaded. Your iPhone checks each message before it uses it. If Hasala can't be confident that a message really came from your bank, for example because it's in Spam, Junk Email or an Outlook folder other than your Inbox, it waits in Review for you to check. How Hasala decides may change as we learn how each bank sends its mail. No email is ever sent to our server. Hasala can't send, delete or change your email. See [Gmail and Google user data](/privacy#gmail-and-google-user-data) and [Outlook and Microsoft account data](/privacy#outlook-and-microsoft-account-data) for the details.
 
 ### Can you see my transactions?
 
-No. Your transactions, amounts, merchants, categories, budgets, bills and rules are encrypted on your iPhone before they leave it. Our server can't read them. Our server can see your email address and name and some account details, which our [Privacy Policy](/privacy#what-we-collect-and-why) lists in full.
+No. Your transactions, amounts, merchants, categories, budgets, bills, rules and investments are encrypted on your iPhone before they leave it. Our server can't read them. Our server can see your email address and name and some account details, which our [Privacy Policy](/privacy#what-we-collect-and-why) lists in full.
 
 ### How does Hasala sort my spending?
 
@@ -85,7 +87,7 @@ To turn it off, switch off **Merchant suggestions** in **Profile › Cloud sugge
 
 ### Something changed, or my data looks different. Why?
 
-Hasala is an experimental beta, so a new build can change how payments are sorted or shown. Now and then we may also need to reset the beta, and then data can be lost. Where we can, we tell you in the app or by email first. To keep a copy of your own, export your transactions from time to time, from **Profile › Settings › Export transactions**, as a CSV file. Your plan, rules and recurring items aren't included. If something looks wrong, tell us (see [Contact us](#contact-us)).
+Hasala is an experimental beta, so a new build can change how payments are sorted or shown. Now and then we may also need to reset the beta, and then data can be lost. Where we can, we tell you in the app or by email first. To keep a copy of your own, export your transactions from time to time, from **Profile › Settings › Export transactions**, as a CSV file. Your plan, rules, recurring items and investments aren't included. If something looks wrong, tell us (see [Contact us](#contact-us)).
 
 ### Which email accounts work?
 
@@ -184,6 +186,22 @@ Go to **Profile › Bank alerts** and switch the source. Hasala asks you to conf
 5. Look in **Review**. Hasala reads payment texts from any bank and adds the ones it reads with confidence. Any other payment text waits there (see [Why does a bank text wait in Review?](#why-does-a-bank-text-wait-in-review)).
 6. If you're still stuck, email us (see [Contact us](#contact-us)). Tell us which bank it is and what **Profile › Bank alerts** says. Please don't send the text itself or a screenshot of it.
 
+## Investments
+
+**Profile › Investments** shows what your investments are worth: holdings you add with the prices or values you type in and, if you link it, what you hold at Interactive Brokers. Hasala doesn't fetch market prices, and investments aren't counted in your net worth or on the Accounts screen yet.
+
+### How do I link Interactive Brokers?
+
+Open **Profile › Investments**, tap **Add an investment**, then **Connect Interactive Brokers**, and follow the steps:
+
+1. In Client Portal, go to **Performance & Reports › Flex Queries** and make an Activity Flex Query. Add **Open Positions** and **Cash Report** with every field, and **Account Information** with its currency only. Keep XML, Last Business Day and the date format.
+2. On the same page, switch on the **Flex Web Service**. Pick the longest expiry, then copy the token.
+3. Paste the Query ID and the token into Hasala. Hasala checks them straight away.
+
+Hasala then fetches a new report when you open Hasala and 12 hours or more have passed since the last one, or when you tap **Refresh now**. The report is for the last business day's close. Interactive Brokers allows only a few requests a minute, so a try soon after the last one may wait up to a minute. Futures and CFD positions aren't counted, and Hasala says how many it left out. Another of your iPhones shows the same holdings, but refreshes them only if you paste both values there too.
+
+To stop, tap **Remove Interactive Brokers** on the same screen. Its holdings leave Investments on all your devices. This iPhone deletes its token at once, and another iPhone that holds one deletes it the next time Hasala opens there. To cancel the token itself, delete it in Client Portal. See [Interactive Brokers](/privacy#interactive-brokers) in our Privacy Policy for what Hasala keeps.
+
 ## Missing transactions or alerts
 
 If transactions from bank email aren't showing up, work through these checks in order. For bank texts, see [Bank texts not showing up?](#bank-texts-not-showing-up).
@@ -230,7 +248,7 @@ If Hasala notices a bank has gone quiet, **Profile › Bank alerts** says "Bank 
 
 ## Moving to a new iPhone
 
-Your sealed data is kept on our server, so you can move to a new iPhone without losing it. Hasala's local database is not included in iCloud or computer backups. Your new iPhone downloads your data again and unlocks it.
+Your sealed data is kept on our server, so you can move to a new iPhone without losing it. Hasala's local database is not included in iCloud or computer backups. Your new iPhone downloads your data again and unlocks it. If you linked Interactive Brokers, its token stays on your old iPhone: paste the Query ID and the token on the new one too (see [How do I link Interactive Brokers?](#how-do-i-link-interactive-brokers)), or it shows your holdings without refreshing them.
 
 ### If you use Face ID (a passkey)
 
@@ -272,12 +290,12 @@ Hasala will never ask for your recovery phrase, your password or a code in an em
 
 ## Delete your account
 
-Deleting your account is permanent and can't be undone. If you want to keep a copy, export your transactions first from **Profile › Settings › Export transactions**, as a CSV file. Your plan, rules and recurring items aren't included.
+Deleting your account is permanent and can't be undone. If you want to keep a copy, export your transactions first from **Profile › Settings › Export transactions**, as a CSV file. Your plan, rules, recurring items and investments aren't included.
 
 1. Open Hasala and go to **Profile › Delete your account**.
 2. Read the summary and confirm it's you.
 3. Our server erases your account, sealed data, keys, sign-in methods and devices straight away.
-4. Hasala erases its data on this iPhone and disconnects your email. Your other iPhones erase theirs the next time they connect.
+4. Hasala erases its data on this iPhone, including an Interactive Brokers token, and disconnects your email. Your other iPhones erase theirs the next time they connect.
 
 Afterwards:
 
@@ -286,6 +304,7 @@ Afterwards:
 - You can check that Hasala no longer has Gmail access in your Google Account's security settings (at the time of writing, under **Security › Your connections to third-party apps and services**).
 - If you connected Outlook, remove Hasala's permission at [account.live.com/consent/Manage](https://account.live.com/consent/Manage). At the time of writing, Microsoft doesn't let an app remove its own permission, so Hasala can't do this for you.
 - If you used bank texts, delete the automation in the **Shortcuts** app.
+- If you linked Interactive Brokers, delete the Flex Web Service token in Client Portal. Hasala can't do this for you.
 - Delete the Hasala app.
 
 If you can't open the app any more and want your account deleted, email privacy@hasala.app from your account's email address. We'll reply to that address and ask you to confirm before we delete anything.
@@ -298,7 +317,7 @@ If you can't open the app any more and want your account deleted, email privacy@
 
 ## Other things you can do
 
-- **Sign out.** You'll need your passkey or password to sign back in. Your data stays on this iPhone.
+- **Sign out.** You'll need your passkey or password to sign back in. Your data stays on this iPhone, except an Interactive Brokers token and Query ID: paste both again after you sign in to refresh your holdings.
 - **Sign out everywhere.** This ends every session on every device. Your devices keep their data, and you can sign in again.
 
 ## Contact us

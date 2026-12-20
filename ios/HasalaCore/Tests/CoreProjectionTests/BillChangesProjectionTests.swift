@@ -12,7 +12,7 @@ import Testing
   }
 
   @Test func billsCarryChangesPausesAndCreatedAt() throws {
-    #expect(ProjectionSchema.version == 14)
+    #expect(ProjectionSchema.version == 15)
     var s = State()
     let ops = [
       Self.bill("bm_plain", "", at: "2026-10-01T08:00:00.000Z"),

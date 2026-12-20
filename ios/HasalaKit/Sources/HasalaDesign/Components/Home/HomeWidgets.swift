@@ -608,6 +608,7 @@ public struct HomeWidgetView: View {
     case .budgetPace(let m): BudgetPaceWidgetView(m, hidden: hidden)
     case .nextBill(let m): NextBillWidgetView(m, hidden: hidden)
     case .netWorth(let m): NetWorthWidgetView(m, hidden: hidden)
+    case .investments(let m): InvestmentsWidgetView(m, hidden: hidden)
     case .project(let m): ProjectWidgetView(m, hidden: hidden)
     case .goal(let m): GoalWidgetView(m, hidden: hidden)
     case .today(let m): TodayWidgetView(m, hidden: hidden)
@@ -632,7 +633,10 @@ public struct HomeCanvasItemView: View {
     if let widget = item.widget {
       HomeWidgetView(widget, hidden: hidden)
     } else {
-      WaitingWidgetView(title: item.kind.title, sentence: item.waitingSentence)
+      // Investments wait for a holding, not a bank alert.
+      WaitingWidgetView(
+        title: item.kind.title, sentence: item.waitingSentence,
+        icon: item.kind == .investments ? .investments : .envelope)
     }
   }
 }

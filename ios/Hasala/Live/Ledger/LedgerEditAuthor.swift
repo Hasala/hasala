@@ -102,12 +102,18 @@ nonisolated struct LedgerEditAuthor: Sendable {
     case refused(String)
   }
 
+  /// `minted` holds the ids the store gave an investment edit's new holding and events when it patched the
+  /// screen's state. The ops are written under them; without them the author mints its own.
   @discardableResult
-  func author(_ edit: LedgerEdit, before: LedgerState, today: LocalDate) async throws -> [Inverse] {
-    try await observer.writes.run { try await authorNow(edit, before: before, today: today) }
+  func author(
+    _ edit: LedgerEdit, before: LedgerState, today: LocalDate, minted: InvestmentIDs = InvestmentIDs()
+  ) async throws -> [Inverse] {
+    try await observer.writes.run { try await authorNow(edit, before: before, today: today, minted: minted) }
   }
 
-  private func authorNow(_ edit: LedgerEdit, before: LedgerState, today: LocalDate) async throws -> [Inverse] {
+  private func authorNow(
+    _ edit: LedgerEdit, before: LedgerState, today: LocalDate, minted: InvestmentIDs
+  ) async throws -> [Inverse] {
     switch edit {
     case .addTransaction(let d):
       let wall = try Self.localWallMs(d.postedAt)
@@ -341,6 +347,9 @@ nonisolated struct LedgerEditAuthor: Sendable {
       return try await returnToReview(ids)
     case .stopRule(let id):
       return try await stopRule(id)
+    case .addHolding, .editHolding, .removeHolding, .addHoldingEvent, .voidHoldingEvent, .importBrokerStatement,
+      .removeBrokerConnection:
+      try await authorInvestment(edit, today: today, minted: minted)
     }
     return []
   }

@@ -54,6 +54,8 @@ Model         CoreCategorize FoundationModels
 # A: the Keychain adapter (Security's SecItem API only).
 Keychain      CorePrimitives CoreStore Security
 Cloud         CoreCategorize
+# A: Interactive Brokers statements, fetched and read on the phone (Foundation only).
+Brokers       CoreTime
 
 # T: test support, never linked by the app.
 TestSupport   CorePrimitives HasalaText CoreJSON CoreTime CoreMoney CoreResources CoreWire CoreCrypto CoreAuth CoreNorm CoreTemplate CoreExtract CoreMail CoreReplay CoreInvariants CoreCategorize CoreDomain CoreStore CoreProjection CoreSync CoreOutbox CoreMailbox CryptoKit

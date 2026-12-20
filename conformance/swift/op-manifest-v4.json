@@ -33,7 +33,10 @@
     "goal_defined",
     "mailbox_retired",
     "txn_copy_resolved",
-    "merchant_category_rejected"
+    "merchant_category_rejected",
+    "holding_set",
+    "holding_event",
+    "broker_statement"
   ],
   "parent_free": [
     "rate_set",
@@ -55,7 +58,10 @@
     "merchant_named",
     "sender_trust_set",
     "mailbox_retired",
-    "merchant_category_rejected"
+    "merchant_category_rejected",
+    "holding_set",
+    "holding_event",
+    "broker_statement"
   ],
   "min_versions": {
     "txn_ingested": 1,
@@ -88,7 +94,10 @@
     "goal_defined": 4,
     "mailbox_retired": 4,
     "txn_copy_resolved": 4,
-    "merchant_category_rejected": 4
+    "merchant_category_rejected": 4,
+    "holding_set": 4,
+    "holding_event": 4,
+    "broker_statement": 4
   },
   "entity_kinds": {
     "txn_ingested": "txn",

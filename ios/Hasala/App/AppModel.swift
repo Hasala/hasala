@@ -24,6 +24,8 @@ final class AppModel {
   let store: any LedgerStore
   @ObservationIgnored let mailbox: (any MailboxConnecting)?
   var cloudSort: (any CloudSortControlling)?
+  /// The broker link behind Investments. Nil where there is none, and then the screens offer no broker.
+  var brokers: (any BrokerConnecting)?
   @ObservationIgnored let bankTexts: (any BankTextsConnecting)?
   var usesBankTexts: Bool { bankTexts?.usesTexts == true }
   var offersBankTextPaste: Bool { bankTexts?.offersPaste == true }

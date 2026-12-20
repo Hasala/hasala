@@ -41,7 +41,7 @@ import Testing
   static func ms(_ instant: String) -> Int64 { (try? parseInstantMs(instant)) ?? -1 }
 
   @Test func theGroupColumnIsIndexedAndTheSchemaIsBumped() throws {
-    #expect(ProjectionSchema.version == 14)
+    #expect(ProjectionSchema.version == 15)
     let (db, r) = try Self.project(State())
     let indexes = try db.read { db in
       try String.fetchAll(db, sql: "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'txn' AND sql LIKE '%merchant_group%'")

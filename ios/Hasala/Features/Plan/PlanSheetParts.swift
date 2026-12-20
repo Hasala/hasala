@@ -391,22 +391,26 @@ struct QuickChip: View {
 }
 
 extension View {
-  func discardGuard(_ isDirty: Bool, title: String, asking: Binding<Bool>, discard: @escaping () -> Void) -> some View {
-    modifier(DiscardGuard(isDirty: isDirty, title: title, asking: asking, discard: discard))
+  /// `locked` keeps the sheet up without asking anything, while work runs that must not be cut off.
+  func discardGuard(
+    _ isDirty: Bool, locked: Bool = false, title: String, asking: Binding<Bool>, discard: @escaping () -> Void
+  ) -> some View {
+    modifier(DiscardGuard(isDirty: isDirty, locked: locked, title: title, asking: asking, discard: discard))
   }
 }
 
 struct DiscardGuard: ViewModifier {
   let isDirty: Bool
+  var locked = false
   let title: String
   @Binding var asking: Bool
   let discard: () -> Void
 
   func body(content: Content) -> some View {
     content
-      .interactiveDismissDisabled(isDirty)
+      .interactiveDismissDisabled(isDirty || locked)
       .background {
-        DismissAttempt(enabled: isDirty) { asking = true }.frame(width: 0, height: 0)
+        DismissAttempt(enabled: isDirty && !locked) { asking = true }.frame(width: 0, height: 0)
       }
       .confirmationDialog(title, isPresented: $asking, titleVisibility: .visible) {
         Button("Discard", role: .destructive, action: discard)

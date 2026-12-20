@@ -32,6 +32,8 @@ final class BootController {
   private(set) var app: AppModel?
   @ObservationIgnored private var widgets: WidgetPublisher?
   @ObservationIgnored private var badge: AppIconBadge?
+  /// The broker link of the open account. It lives and dies with the runtime.
+  @ObservationIgnored private var brokers: LiveBrokerConnector?
   private(set) var generation = 0
   private(set) var setupFacts = OnboardingStep.Facts(hasSession: true, keysReady: true)
   private(set) var wall: Wall?
@@ -183,6 +185,15 @@ final class BootController {
     if syncHalt != nil { return retrySync() }
     Task { await rt.coordinator.run(.foreground) }
     Task { await rt.backlog.ensure() }
+    refreshBrokersIfDue()
+  }
+
+  /// Asks the broker for a new statement when one is due: the connector keeps the 12 hour rule and does
+  /// nothing on an iPhone that holds no token. Only with the app's screens up: never behind a wall or
+  /// while sync is stopped. The callers see to it that the app is in front, never in the background.
+  private func refreshBrokersIfDue() {
+    guard let brokers, wall == nil, syncHalt == nil, session.phase == .ready else { return }
+    Task { await brokers.appBecameActive() }
   }
 
   private func openRuntimeIfNeeded() {
@@ -221,6 +232,9 @@ final class BootController {
         notificationReads: NotificationReads(defaults: .standard), bankTexts: self.services.bankTexts,
         reviewOrderDefaults: .standard, amountsDefaults: .standard)
       if BuildSurface.showsCloudSuggestions { app.cloudSort = LiveCloudSortController(runtime: rt) }
+      let brokers = LiveBrokerConnector(store: rt.store, secrets: env.account.secrets.store, prefs: DevicePrefsStore())
+      app.brokers = brokers
+      self.brokers = brokers
       rt.store.onWriteFailed = { [weak app] in app?.writeFailed() }
       app.syncNotices.eraseThisIPhone = { [weak self] in await self?.eraseThisIPhone() }
       app.syncNotices.acknowledge = { [weak rt] in await rt?.engine.acknowledgeAlarms() }
@@ -253,6 +267,10 @@ final class BootController {
     await rt.start(buildNumber: env.buildNumber, stopped: { [weak self] stop in await self?.stopped(stop, turn: turn) })
     guard runtime === rt else { return }
     PushRegistrar.shared.register(env: env.account, userID: binding.user_id)
+    // A cold launch comes to the front before the runtime is open, so `foreground()` had nothing to ask.
+    // By now the first sync has run, and a removal made on another device has arrived. A launch in the
+    // background asks for nothing.
+    if UIApplication.shared.applicationState == .active { refreshBrokersIfDue() }
   }
 
   private func watchSync(_ engine: SyncEngine, notices: SyncNotices) {
@@ -279,6 +297,9 @@ final class BootController {
     badge?.stop()
     badge = nil
     AppIconBadge.clear()
+    // A statement still on its way must not land in a closed account, or in the next one.
+    brokers?.shutDown()
+    brokers = nil
     BackgroundScheduler.shared.cancelAll()
     syncWatch?.cancel()
     syncWatch = nil

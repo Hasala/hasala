@@ -42,16 +42,37 @@ struct HomeLayoutTests {
   }
 
   @Test func everyKindInTheLaunchSetResolves() {
-    let previews = HomeEngine.previews(s, now: now)
-    #expect(HomeWidgetKind.allCases.count == 10)
+    // Investments need a holding before they have anything to show: this ledger has none until they are added.
+    var held = s
+    MayaInvestments.apply(to: &held)
+    let previews = HomeEngine.previews(held, now: now)
+    #expect(HomeWidgetKind.allCases.count == 11)
     for kind in HomeWidgetKind.allCases {
       let item = previews[kind]
       #expect(item?.widget?.kind == kind, "\(kind) has no preview")
       #expect(item?.size == kind.size)
     }
+    #expect(HomeEngine.previews(s, now: now)[.investments]?.isWaiting == true)
     #expect(HomeEngine.options(.category, s, now: now).map(\.section).first == "Needs")
     #expect(HomeEngine.options(.project, s, now: now).map(\.config) == [.project("japan")])
     #expect(HomeEngine.options(.goal, s, now: now).map(\.config) == [.goal("emergency")])
+  }
+
+  @Test func investmentsJoinTheDefaultOnlyWithAHolding() throws {
+    #expect(!HomeEngine.defaultLayout(s, now: now).contains("investments"))
+    var held = s
+    MayaInvestments.apply(to: &held)
+    let layout = HomeEngine.defaultLayout(held, now: now)
+    #expect(layout.ids == ["budgetPace", "nextBill", "netWorth", "investments", "project.japan", "goal.emergency", "today"])
+    #expect(HomeWidgetKind.investments.size == .medium && HomeWidgetKind.investments.group == .billsAndMoney)
+    let item = try #require(HomeEngine.canvas(layout, held, now: now).first { $0.id == "investments" })
+    guard case .investments(let w)? = item.widget else { Issue.record("no investments widget"); return }
+    #expect(w.summary.worth == .aed(189_405_00) && w.summary.tone == .up)
+    #expect(w.summary.word.rendered(hidden: false) == "Up 32,172.32" && w.summary.fact?.rendered(hidden: false) == "20.5%")
+    #expect(w.spoken(hidden: true).hasPrefix("Investments, Amount hidden"))
+    // A layout that names it keeps a waiting tile once the last holding has gone.
+    #expect(HomeEngine.canvas(layout, s, now: now).first { $0.id == "investments" }?.isWaiting == true)
+    #expect(HomeWidgetKind.investments.waitingSentence == "Add an investment to fill this in.")
   }
 
   func projectWidget(_ project: Project, spending: Int64? = nil) throws -> ProjectWidget {

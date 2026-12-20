@@ -63,6 +63,32 @@ struct InstantTests {
 // local date are in TimeSpec.swift.
 @Suite("clock")
 struct LocalTests {
+  @Test("the wider reader holding_event.on uses: the same grammar over 1900-2099, every other date keeps 2000-2099")
+  func holdingEventYears() {
+    #expect(CivilDate.wireYears == 2000...2099 && CivilDate.holdingEventYears == 1900...2099)
+    let wide = CivilDate.holdingEventYears
+    for good in ["1900-01-01", "1904-02-29", "1999-12-31", "2000-02-29", "2026-10-09", "2099-12-31"] {
+      #expect(CivilDate(wire: good, years: wide)?.wire == good, "\(good)")
+    }
+    // 1900 is not a leap year: a century leaps only when 400 divides it, as 2000 does.
+    for bad in ["1899-12-31", "1900-02-29", "1900-00-10", "1900-13-01", "1999-04-31", "2100-01-01", "0999-12-31", "0000-01-01", "999-12-31"] {
+      #expect(CivilDate(wire: bad, years: wide) == nil, "\(bad)")
+    }
+    for bad in ["1900-1-01", "1900-01-1", "1900-01-01 ", " 1900-01-01", "1900/01/01", "+1900-01-01", "1900-01-01T00:00", "١٩٠٠-٠١-٠١"] {
+      #expect(CivilDate(wire: bad, years: wide) == nil, "\(bad)")
+    }
+    // The plain reader is the 2000-2099 one, so a date before 2000 is refused everywhere else.
+    for (s, plain) in [("1900-01-01", false), ("1999-12-31", false), ("2000-01-01", true), ("2099-12-31", true), ("2100-01-01", false)] {
+      #expect((CivilDate(wire: s) != nil) == plain && (CivilDate(wire: s, years: CivilDate.wireYears) != nil) == plain, "\(s)")
+    }
+    // A date read by the wide reader writes back as it was read, and orders and counts days like any other.
+    let first = CivilDate(wire: "1900-01-01", years: wide)!
+    #expect(first == CivilDate(year: 1900, month: 1, day: 1) && first.wire == "1900-01-01")
+    #expect(first < CivilDate(wire: "2000-01-01")! && first.adding(days: 365)?.wire == "1901-01-01")
+    // A narrower range is honoured as given.
+    #expect(CivilDate(wire: "2026-10-09", years: 2026...2026) != nil && CivilDate(wire: "2025-12-31", years: 2026...2026) == nil)
+  }
+
   @Test("the clock seam: CoreTime.Clock is not Swift.Clock")
   func clockSeam() {
     struct Pinned: CoreTime.Clock { func nowMs() -> Int64 { 1_780_653_600_000 } }

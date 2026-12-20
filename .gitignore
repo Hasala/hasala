@@ -51,3 +51,6 @@ ios/**/.swiftpm/
 .direnv/
 result
 result-*
+
+# rapid saves failing cases here; replay them with -rapid.failfile
+server/**/testdata/rapid/

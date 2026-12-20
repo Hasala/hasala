@@ -538,25 +538,6 @@ func TestAppendCreatesTheSeqRowWhenItIsMissing(t *testing.T) {
 	}
 }
 
-func TestSeqIsPerUser(t *testing.T) {
-	pool := pgtest.New(t)
-	a := &Appender{Pool: pool}
-	u1, u2 := insertUser(t, pool), insertUser(t, pool)
-	for i := int64(1); i <= 3; i++ {
-		for _, u := range []uuid.UUID{u1, u2} {
-			seqs, err := a.appendRaw(bg, rowsFor(t, u, "ios-00000000-0000-4000-8000-00000000000a", blob.StreamHot, i, 1))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if seqs[0] != i {
-				t.Fatalf("user %s got seq %d, want %d", u, seqs[0], i)
-			}
-		}
-	}
-	assertGapFree(t, pool, u1, 3)
-	assertGapFree(t, pool, u2, 3)
-}
-
 func TestAppendRejectsMixedUsers(t *testing.T) {
 	pool := pgtest.New(t)
 	u1, u2 := insertUser(t, pool), insertUser(t, pool)

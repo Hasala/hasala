@@ -106,7 +106,7 @@
             pname = "hasalad";
             version = "0-unstable";
             src = ./server;
-            vendorHash = "sha256-uE/GdomXLb63SuM/aoSPLMTje3DWBWjeHKLrTfBcAoI=";
+            vendorHash = "sha256-ah3rfHLqMJvmlIlKYV6nKhSh9faXW+Axo+wFmhbH75I=";
             subPackages = [ "cmd/hasalad" ];
             ldflags = [ "-X main.version=${self.shortRev or self.dirtyShortRev or "dirty"}" ];
             env.CGO_ENABLED = "0";

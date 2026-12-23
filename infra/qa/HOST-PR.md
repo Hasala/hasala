@@ -60,7 +60,7 @@ stops. The owner merges.
     # Hasala's QA backend. Pinned to a branch that moves only when a CI-green
     # commit of hasala main is released to QA, so the weekly lock bump never
     # deploys unreleased work. Deliberately NO `follows`: the host runs exactly
-    # the closure hasala's CI built and tested (its own nixos-26.05 lock).
+    # the closure hasala's CI built and tested (its own nixos-26.11 lock).
     hasala.url = "github:Hasala/hasala/<release branch, e.g. qa>";
 ```
 

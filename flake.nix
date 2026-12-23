@@ -2,7 +2,7 @@
   description = "Hasala: Go server and conformance fixtures";
 
   inputs = {
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.11";
   };
 
   outputs =
@@ -116,7 +116,7 @@
           postgresql = pkgs.postgresql_17;
           cloudflared =
             let
-              built = pkgs.cloudflared.override { buildGo127Module = buildGoModuleFor system pkgs; };
+              built = pkgs.cloudflared.override { buildGoModule = buildGoModuleFor system pkgs; };
             in
             assert lib.versionAtLeast built.version "2026.10.2";
             assert built.go.outPath == (goFor system).outPath;
@@ -167,7 +167,10 @@
               pkgs.bun
               pkgs.oxfmt
               pkgs.oxlint
-              pkgs.typescript-go
+              # TypeScript 7 (26.11 renamed typescript-go, and its tsgo to tsc).
+              # The scripts call tsgo: under `bun run`, a plain tsc is the
+              # TypeScript 6 in node_modules.
+              (pkgs.writeShellScriptBin "tsgo" ''exec ${lib.getExe' pkgs.typescript "tsc"} "$@"'')
               pkgs.nodejs_22
               pkgs.sops
               pkgs.gh

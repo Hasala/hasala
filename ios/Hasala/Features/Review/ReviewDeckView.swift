@@ -34,10 +34,8 @@ struct ReviewDeckView: View {
   /// Where each drop target sits in the deck, keyed by edge and category.
   @State private var targetFrames: [String: CGRect] = [:]
   @State private var hot: String?
-  /// The project chosen on a card, where the person chose; `nil` inside means they turned it off.
-  @State private var projectPicks: [TxnID: ProjectID?] = [:]
-  /// A project turned on for one card stays on for the cards that follow in its dates.
-  @State private var stickyProject: ProjectID?
+  /// The project chosen on a card. It applies to that card only: the next card starts with none.
+  @State private var projectPicks: [TxnID: ProjectID] = [:]
 
   struct TxnRef: Identifiable, Hashable {
     let id: TxnID
@@ -434,11 +432,8 @@ struct ReviewDeckView: View {
   }
 
   private func pickedProject(_ card: ReviewCardModel, _ choices: [ProjectChoice]) -> ProjectID? {
-    if let picked = projectPicks[card.id] {
-      return picked.flatMap { id in choices.contains { $0.id == id } ? id : nil }
-    }
-    if let stickyProject, choices.contains(where: { $0.id == stickyProject && $0.suggested }) { return stickyProject }
-    return nil
+    guard let picked = projectPicks[card.id], choices.contains(where: { $0.id == picked }) else { return nil }
+    return picked
   }
 
   private func project(for card: ReviewCardModel, _ choice: ReviewChoice) -> ProjectID? {
@@ -447,9 +442,7 @@ struct ReviewDeckView: View {
 
   private func setProject(_ card: ReviewCardModel, _ id: ProjectID?) {
     tap += 1
-    if id == nil, cardProject(card)?.selected == stickyProject { stickyProject = nil }
-    if let id { stickyProject = id }
-    projectPicks.updateValue(id, forKey: card.id)
+    projectPicks[card.id] = id
   }
 
   private static let peekDepth: CGFloat = 20

@@ -12,8 +12,10 @@ import Testing
 @MainActor
 @Suite("Review deck · the screen shows its model", .serialized)
 struct DeckScreenContractTests {
-  static func hosted() -> (app: AppModel, deck: ReviewViewModel, screen: HostedScreen) {
-    let app = AppModel(store: InMemoryLedger(state: DeckRefinementTests.ledger))
+  static func hosted(
+    _ ledger: LedgerState = DeckRefinementTests.ledger
+  ) -> (app: AppModel, deck: ReviewViewModel, screen: HostedScreen) {
+    let app = AppModel(store: InMemoryLedger(state: ledger))
     let deck = ReviewViewModel(app: app)
     let screen = HostedScreen(ReviewDeckView(app: app, model: deck).hMotionPolicy(settled: true, forceReduceMotion: true))
     return (app, deck, screen)
@@ -55,8 +57,13 @@ struct DeckScreenContractTests {
     #expect(deck.picking == ReviewPick(card: top, choice: .want))
   }
 
-  @Test func theProjectPillSetsWhereTheNextSortGoes() throws {
-    let (app, deck, screen) = Self.hosted()
+  @Test func theProjectPillAppliesToItsOwnCardOnly() throws {
+    var ledger = DeckRefinementTests.ledger
+    for i in ledger.projects.indices {
+      ledger.projects[i].starts = nil
+      ledger.projects[i].ends = nil
+    }
+    let (app, deck, screen) = Self.hosted(ledger)
     defer { screen.close() }
     let top = try #require(deck.cards.first)
     let project = try #require(deck.projects(for: top.id).first)
@@ -64,13 +71,11 @@ struct DeckScreenContractTests {
     #expect(screen.activate("review.project"))
     #expect(screen.activate("review.use"))
     #expect(app.store.state.txn(top.id)?.projectID == project.id)
-    // Left alone, the pill is off and a sort carries no project.
+    // The choice was for that card only: the next one starts with no project.
     let next = try #require(deck.cards.first)
-    app.dismissToast()
-    let other = ReviewViewModel(app: app)
-    let fresh = HostedScreen(ReviewDeckView(app: app, model: other).hMotionPolicy(settled: true, forceReduceMotion: true))
-    defer { fresh.close() }
-    #expect(fresh.activate("review.use"))
+    #expect(next.id != top.id)
+    #expect(deck.projects(for: next.id).contains { $0.id == project.id && $0.suggested })
+    #expect(screen.activate("review.use"))
     #expect(app.store.state.txn(next.id)?.projectID == nil)
   }
 

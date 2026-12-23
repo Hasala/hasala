@@ -35,9 +35,10 @@ public enum InsightsEngine {
     Spending.parts(t, in: s)
   }
 
-  public static func lines(_ s: LedgerState, in window: InsightsWindow? = nil) -> [InsightsLine] {
+  /// The lines of `txns`, or of every row of the ledger.
+  public static func lines(_ s: LedgerState, of txns: [Txn]? = nil, in window: InsightsWindow? = nil) -> [InsightsLine] {
     var out: [InsightsLine] = []
-    for t in s.txns where !t.archived && !t.isTransfer && !t.isHeldCopy {
+    for t in txns ?? s.txns where !t.archived && !t.isTransfer && !t.isHeldCopy {
       if let window, !window.contains(t.postedAt.date) { continue }
       func line(_ part: Int, _ c: Category?, _ kind: InsightsLine.Kind, _ minor: Int64) {
         out.append(InsightsLine(txnID: t.id, part: part, merchant: t.merchant, postedAt: t.postedAt,

@@ -721,6 +721,9 @@ final class LiveAccountService: AccountService {
     // A broker token belongs to the account that left: whoever signs in next on this iPhone must not
     // inherit it. The runtime is closed by now, so no fetch can write it back.
     LiveBrokerConnector.forgetDeviceData(secrets: env.secrets.store)
+    // Whoever signs in next turns the dashboard link on for themselves. The key stays: the dashboard may be
+    // paired with it, and it is this iPhone's, not the account's.
+    DevicePrefsStore().setDashboardSync(nil)
   }
 
   func signOut() async {

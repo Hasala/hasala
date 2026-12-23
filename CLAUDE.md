@@ -39,6 +39,7 @@ The server is blind: it stores sealed op frames and relays content-free wakes.
   4. `Categorize/` and `Cloud/` pick a category.
   5. `Domain/Author/` writes ops into `Store/` (`LedgerStore`) and `Outbox/`.
   6. `Sync/` seals/uploads frames (`Wire/`, `Crypto/`) and pulls remote frames; `Replay/` and `Projection/` build read models for `HasalaKit/Sources/HasalaModels`.
+  7. In a personal build only, the app's `Live/Dashboard/` sends the sorted transactions (`DashboardExport` in `HasalaModels`) to the owner's own dashboard.
 - **Server (`server/internal/`):** `api` (HTTP routes), `oplog` (sealed frames & hash chains), `gmailpush`/`outlookpush`/`pushv2` (content-free APNs wakes), `auth`/`authkeys`/`keyproto`/`accounts` (passkeys, recovery, accounts), `mail`/`mailq` (outbound mail), and `purgeledger` (restore ledger).
 
 ## Privacy & Leak Prevention (Non-Negotiable)
@@ -100,6 +101,7 @@ Or run tools directly while iterating:
 - **Never drop data silently:** Bank mail or SMS that cannot be confidently parsed/verified goes to the Review queue.
 - **Device-only mail & SMS:** Gmail, Outlook (personal Microsoft Graph), and Shortcuts bank texts stay on the phone. Raw emails/texts never go into the op log.
 - **Device-only broker reports:** The phone fetches the Interactive Brokers Flex report itself (`Brokers/`: one fixed host, no redirects). The Flex token and query ID live only in this iPhone's Keychain, never sync, and go only to Interactive Brokers. The report, the account ID and the holder's name never go into the op log, a log line or a fixture.
+- **Dashboard link in personal builds only:** With `HASALA_DASHBOARD_URL` set in the git-ignored `ios/Config/Local.xcconfig`, and once turned on in Profile, the phone sends its sorted transactions, not sealed, straight to the owner's own dashboard, never through `hasalad`. No release has the address (`archive.sh` empties it, `inspect-ipa.sh` checks), and it is never committed (`docs/decisions/dashboard-export.md`).
 - **Categorization order:** User rules → UAE merchant dictionary → user's last pick → opt-in Clef via `infra/assist` (sends only one merchant string + built-in category names, nothing else) → Apple Foundation Models (Latin script) → Review queue.
 - **Two Postgres roles:** `hasala_migrate` owns schema migrations; `hasala_runtime` runs the server.
 - **Restore ledger:** Account deletions, freezes, suspensions, and key/auth changes that a backup restore must not undo are appended to `purgeledger` (`docs/runbooks/restore.md`).

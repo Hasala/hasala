@@ -189,6 +189,13 @@ struct ProfileSheet: View {
             SettingRow(icon: .bell, title: "Notifications", trailing: .value(snap.prefs.notifications.label))
           }
         }
+        if let dashboard = app.dashboard {
+          let value = DashboardCopy.row(dashboard.link)
+          row(.dashboard, id: "profile.dashboard") {
+            SettingRow(icon: .monitor, title: DashboardCopy.title,
+                       trailing: value.tone.map { .status(value.text, $0) } ?? .value(value.text))
+          }
+        }
         ShareLink(item: CSVFile(rows: model.exportRows, name: CSVExport.fileName(model.today)),
                   preview: SharePreview(CSVExport.fileName(model.today))) {
           SettingRow(icon: .download, title: "Export your data", trailing: .value("CSV"))
@@ -310,6 +317,8 @@ private struct ProfilePage: View {
       ExchangeRatesPage(app: app)
     case .editRate(let currency):
       RateEditorPage(app: app, currency: currency)
+    case .dashboard:
+      if let dashboard = app.dashboard { DashboardPage(app: app, dashboard: dashboard) }
     case .bankAlerts:
       BankAlertsPage(app: app)
     case .mailbox(let id):

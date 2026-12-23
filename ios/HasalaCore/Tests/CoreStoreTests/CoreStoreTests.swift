@@ -269,18 +269,22 @@ struct SecretTests {
     #expect(SecretItem.writerKey(userID: user, writerID: writer).account == "\(user.string):\(writer.string)")
     #expect(SecretItem.approvalKey(userID: user, writerID: writer).accessibility == .whenPasscodeSetThisDeviceOnly)
     #expect(SecretItem.writerKey(userID: user, writerID: writer).accessibility == .afterFirstUnlockThisDeviceOnly)
-    #expect(SecretItem.allServices.count == 12)
+    #expect(SecretItem.allServices.count == 13)
     #expect(SecretItem.readerWordKey.service == "app.hasala.reader-key")
     #expect(SecretItem.readerWordKey.accessibility == .afterFirstUnlockThisDeviceOnly)
     #expect(SecretItem.textKeySecret.service == "app.hasala.text-key")
     #expect(SecretItem.textKeySecret.accessibility == .afterFirstUnlockThisDeviceOnly)
+    #expect(SecretItem.dashboardKey.service == "app.hasala.dashboard.key")
+    #expect(SecretItem.dashboardKey.account == "device")
+    #expect(SecretItem.dashboardKey.accessibility == .afterFirstUnlockThisDeviceOnly)
     #expect(SecretItem.gmailRefresh(userID: user) == .mailRefresh(provider: .gmail, userID: user))
     #expect(SecretItem.mailRefresh(provider: .gmail, userID: user).service == "app.hasala.gmail.refresh")
     #expect(SecretItem.mailRefresh(provider: .outlook, userID: user).service == "app.hasala.outlook.refresh")
     #expect(SecretItem.outlookClientState(userID: user).service == "app.hasala.outlook.clientstate")
     #expect(SecretItem.outlookClientState(userID: user).account == user.string)
     let items: [SecretItem] =
-      MailSecretProvider.allCases.map { .mailRefresh(provider: $0, userID: user) } + [.outlookClientState(userID: user), .textKeySecret, .readerWordKey]
+      MailSecretProvider.allCases.map { .mailRefresh(provider: $0, userID: user) }
+      + [.outlookClientState(userID: user), .textKeySecret, .readerWordKey, .dashboardKey]
     for item in items { #expect(SecretItem.allServices.contains(item.service)) }
   }
 
@@ -368,6 +372,17 @@ struct SecretTests {
     try s.writeWriterSeed(Data(count: 32), userID: user, writerID: writer)
     try s.wipeAccount(userID: user, writerID: nil)
     #expect(m.count == 0)
+  }
+
+  @Test("a wipe leaves the dashboard's key: it is the iPhone's, and the dashboard may be paired with it")
+  func wipeLeavesTheDashboardKey() throws {
+    let m = MemorySecretStore()
+    let s = Secrets(store: m, apiHost: "h")
+    try s.writeEpochKey(Data(count: 32), userID: user, epoch: 1)
+    try m.write(.dashboardKey, Data("k".utf8))
+    try s.wipeAccount(userID: user, writerID: writer)
+    #expect(try m.read(.dashboardKey) == Data("k".utf8))
+    #expect(m.count == 1)
   }
 
   struct RefusesApprovalKey: SecretStore {

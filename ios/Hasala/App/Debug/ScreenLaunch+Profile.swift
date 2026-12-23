@@ -23,12 +23,23 @@
       Screen("profile.cloudConsent", scenario: "maya", prepare: profile([])),
       Screen("profile.exchangeRates", scenario: "maya", prepare: profile([.exchangeRates])),
       Screen("profile.editName", scenario: "passkeyUser", prepare: profile([.editName])),
+      Screen("profile.dashboard", scenario: "maya", prepare: dashboard { MockDashboardLink() }),
+      Screen("profile.dashboard.on", scenario: "maya", prepare: dashboard { .on() }),
+      Screen("profile.dashboard.failed", scenario: "maya", prepare: dashboard { .on(failing: .noAnswer) }),
       Screen("bills", scenario: "maya", prepare: shell(.home, home: [.bills])),
       Screen("bills.axa", scenario: "maya", prepare: shell(.home, home: [.bills, .bill("axa")])),
       Screen("bills.du", scenario: "maya", prepare: shell(.home, home: [.bills, .bill("du")])),
       Screen("bills.dewa", scenario: "maya", prepare: shell(.home, home: [.bills, .bill("dewa")])),
       Screen("accounts", scenario: "maya", prepare: shell(.home, home: [.accounts])),
     ]
+
+    /// The dashboard's page over its mock. No other screen sets one, so no other screen mentions a dashboard.
+    private static func dashboard(_ link: @escaping @MainActor () -> MockDashboardLink) -> @MainActor (MockGraph) -> Void {
+      { graph in
+        graph.app.dashboard = link()
+        profile([.dashboard])(graph)
+      }
+    }
 
     @MainActor private static var cloudConsentPending =
       ProcessInfo.processInfo.arguments.launchValue(after: argument) == "profile.cloudConsent"

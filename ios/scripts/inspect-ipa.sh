@@ -96,6 +96,12 @@ lacks() {
 	plist_get "$1" "$2" >/dev/null 2>&1 || rc=$?
 	[[ "$rc" == 3 ]]
 }
+# Empty or absent: Xcode may keep or drop a key whose setting is empty. A plist that cannot be read fails.
+blank() {
+	local got rc=0
+	got="$(plist_get "$1" "$2")" || rc=$?
+	[[ "$rc" == 3 || ("$rc" == 0 && -z "$got") ]]
+}
 valid_plist() { [[ -s "$1" ]] && /usr/bin/plutil -lint -s "$1" >/dev/null; }
 
 ents_match_golden() {
@@ -259,8 +265,9 @@ check "I11 minos 26.0" minos_26
 check "I12 no dev hosts in any file, in any case" in_no_file_i "localhost|127\.0\.0\.1|sandbox\.push|mode=developer"
 check "I12 HasalaAPIBaseURL is $RELEASE_API_BASE_URL" is "$info" HasalaAPIBaseURL "$RELEASE_API_BASE_URL"
 check "I12 HasalaAssistBaseURL is $RELEASE_ASSIST_BASE_URL" is "$info" HasalaAssistBaseURL "$RELEASE_ASSIST_BASE_URL"
+check "I12 HasalaDashboardURL is empty or absent" blank "$info" HasalaDashboardURL
 mock_terms="HasalaMocks|HasalaScenario|HasalaScreen|HasalaMotion|HasalaJackpot|Maya Rahman"
-mock_terms+="|ScreenLaunch|MotionLaunch|JackpotLaunch|MockGraph|MockMailbox|AuthScenario|MockAccountService"
+mock_terms+="|ScreenLaunch|MotionLaunch|JackpotLaunch|MockGraph|MockMailbox|AuthScenario|MockAccountService|MockDashboardLink"
 check "AT-REV-4 no mock data (HasalaMocks) in any file" in_no_file "$mock_terms"
 
 size="$(/usr/bin/stat -f '%z' "$ipa" 2>/dev/null || echo '?')"

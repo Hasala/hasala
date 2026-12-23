@@ -40,3 +40,9 @@ HASALA_GMAIL_PUBSUB_TOPIC = unset
 HASALA_OUTLOOK_CLIENT_ID = 0cbe5805-2e22-4f55-9785-9d3bdaf7009d
 HASALA_OUTLOOK_REDIRECT_SCHEME = msauth.app.hasala.ios
 HASALA_GIT_COMMIT = unset
+
+// The owner's own dashboard (docs/decisions/dashboard-export.md). Empty here and in every release: archive.sh
+// empties it again and inspect-ipa.sh checks the .ipa. A personal build takes it from Local.xcconfig, which
+// git ignores. The include is optional, and it is last so that its value wins.
+HASALA_DASHBOARD_URL =
+#include? "Local.xcconfig"

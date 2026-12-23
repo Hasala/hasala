@@ -40,6 +40,7 @@ spike/phase2/
 ios/**/xcuserdata/
 ios/**/DerivedData/
 ios/build/
+ios/Config/Local.xcconfig
 ios/**/.build/
 ios/**/.swiftpm/
 *.p8

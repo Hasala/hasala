@@ -605,6 +605,7 @@ final class DevicePrefsStore {
   private static let legacySkippedKey = "prefs.review.skipped.v1"
   private static let noticesKey = "prefs.bills.notices.dismissed.v1"
   private static let brokerKey = "prefs.broker.sync.v1"
+  private static let dashboardKey = "prefs.dashboard.sync.v1"
 
   init(defaults: UserDefaults = .standard) {
     self.defaults = defaults
@@ -687,10 +688,43 @@ final class DevicePrefsStore {
     defaults.set(d, forKey: Self.brokerKey)
   }
 
+  /// What this iPhone remembers of the link to its owner's own dashboard between launches: whether it is
+  /// on, whether a copy was left there, and what the last send held, as a time, two counts and a digest.
+  /// Nothing of a transaction is ever kept here, and the key is in the Keychain.
+  nonisolated struct DashboardSync: Codable, Equatable, Sendable {
+    /// The host this was agreed to. In a build with another one nothing is remembered.
+    var host: String
+    var on = false
+    /// The link was turned off, and the dashboard has not said that its copy is gone.
+    var leftBehind = false
+    var lastSentMs: Int64?
+    /// SHA-256 of what the last send held without its time, to tell whether anything changed since.
+    var digest: String?
+    var sent = 0
+    /// Transactions that were in Review at that send.
+    var waiting = 0
+    /// The raw value of the `DashboardFailure` the last send or delete ended with.
+    var failure: String?
+  }
+
+  var dashboardSync: DashboardSync? {
+    defaults.data(forKey: Self.dashboardKey).flatMap { try? JSONDecoder().decode(DashboardSync.self, from: $0) }
+  }
+
+  /// Nil, or a link that is off and left nothing behind, forgets it.
+  func setDashboardSync(_ sync: DashboardSync?) {
+    guard let sync, sync.on || sync.leftBehind, let d = try? JSONEncoder().encode(sync) else {
+      defaults.removeObject(forKey: Self.dashboardKey)
+      return
+    }
+    defaults.set(d, forKey: Self.dashboardKey)
+  }
+
   func forgetAccountData() {
     defaults.removeObject(forKey: Self.noticesKey)
     defaults.removeObject(forKey: Self.skippedKey)
     defaults.removeObject(forKey: Self.legacySkippedKey)
     defaults.removeObject(forKey: Self.brokerKey)
+    defaults.removeObject(forKey: Self.dashboardKey)
   }
 }

@@ -59,6 +59,7 @@ enum ProfileRoute: Hashable {
   case notifications
   case exchangeRates
   case editRate(String?)
+  case dashboard
   case privacy
   case help
   case deleteAccount

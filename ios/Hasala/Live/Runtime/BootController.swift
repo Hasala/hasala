@@ -34,6 +34,9 @@ final class BootController {
   @ObservationIgnored private var badge: AppIconBadge?
   /// The broker link of the open account. It lives and dies with the runtime.
   @ObservationIgnored private var brokers: LiveBrokerConnector?
+  /// The link to the owner's own dashboard, in a build that has an address for one. It too lives and dies with
+  /// the runtime.
+  @ObservationIgnored private var dashboard: LiveDashboardLink?
   private(set) var generation = 0
   private(set) var setupFacts = OnboardingStep.Facts(hasSession: true, keysReady: true)
   private(set) var wall: Wall?
@@ -196,6 +199,27 @@ final class BootController {
     Task { await brokers.appBecameActive() }
   }
 
+  /// Tells the dashboard link that the ledger may have changed: the link keeps the 15 minute rule and does
+  /// nothing while it is off. Never from the background or behind a wall. The Face ID prompt over the app is
+  /// not the background: a sync can end while it is up, and nothing would ask again after it.
+  private func updateDashboardIfDue() {
+    guard let dashboard, wall == nil, syncHalt == nil, session.phase == .ready,
+      UIApplication.shared.applicationState != .background
+    else { return }
+    dashboard.ledgerChanged()
+  }
+
+  /// Hasala left the screen: the dashboard link sends what changed since its last send, if it is on.
+  func background() {
+    guard let dashboard, wall == nil, syncHalt == nil, session.phase == .ready, let send = dashboard.leavesScreen()
+    else { return }
+    let time = BackgroundTime("Dashboard")
+    Task {
+      await send.value
+      time.end()
+    }
+  }
+
   private func openRuntimeIfNeeded() {
     guard runtime == nil, !turns.isOpening, wall == nil, let binding = try? env.account.secrets.binding() else { return }
     if account.enrolled?.userID.string != binding.user_id, !Self.storeExists(env.account, binding) {
@@ -235,6 +259,13 @@ final class BootController {
       let brokers = LiveBrokerConnector(store: rt.store, secrets: env.account.secrets.store, prefs: DevicePrefsStore())
       app.brokers = brokers
       self.brokers = brokers
+      if let address = env.build.dashboardURL, let host = address.host() {
+        let dashboard = LiveDashboardLink(
+          host: host, ledger: rt.store, secrets: env.account.secrets.store, prefs: DevicePrefsStore(),
+          transport: URLSessionDashboardTransport(address: address))
+        app.dashboard = dashboard
+        self.dashboard = dashboard
+      }
       rt.store.onWriteFailed = { [weak app] in app?.writeFailed() }
       app.syncNotices.eraseThisIPhone = { [weak self] in await self?.eraseThisIPhone() }
       app.syncNotices.acknowledge = { [weak rt] in await rt?.engine.acknowledgeAlarms() }
@@ -244,7 +275,11 @@ final class BootController {
       self.widgets = WidgetPublisher(app: app, locked: { [weak app] in app?.store.state.prefs.faceIDLock ?? false })
       let badge = AppIconBadge(app: app)
       self.badge = badge
-      rt.onRunCommitted = { [weak badge] in await badge?.publish() }
+      // The store has read what the run wrote by now, so the dashboard link sees the new ledger.
+      rt.onRunCommitted = { [weak self, weak badge] in
+        await badge?.publish()
+        self?.updateDashboardIfDue()
+      }
       self.generation += 1
       self.setupFacts = facts
       rt.onAccount = { [weak self, weak rt] info in
@@ -300,6 +335,9 @@ final class BootController {
     // A statement still on its way must not land in a closed account, or in the next one.
     brokers?.shutDown()
     brokers = nil
+    // Nor may a send go on for an account that has left.
+    dashboard?.shutDown()
+    dashboard = nil
     BackgroundScheduler.shared.cancelAll()
     syncWatch?.cancel()
     syncWatch = nil

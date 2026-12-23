@@ -19,6 +19,11 @@ public enum SecretItem: Sendable, Hashable {
   /// nothing about the broker account.
   case flexToken(connection: String)
   case flexQuery(connection: String)
+  /// The key this iPhone shows its owner's own dashboard. The dashboard remembers the first key it
+  /// meets and takes no other, so this one belongs to the iPhone and not to an account: it stays
+  /// through a sign-out, and goes only once nothing this iPhone sent is there any more, or with an
+  /// erase or a new install.
+  case dashboardKey
 
   public static func gmailRefresh(userID: UserID) -> SecretItem { .mailRefresh(provider: .gmail, userID: userID) }
 
@@ -36,6 +41,7 @@ public enum SecretItem: Sendable, Hashable {
     case .readerWordKey: "app.hasala.reader-key"
     case .flexToken: "app.hasala.flex.token"
     case .flexQuery: "app.hasala.flex.query"
+    case .dashboardKey: "app.hasala.dashboard.key"
     }
   }
 
@@ -46,7 +52,7 @@ public enum SecretItem: Sendable, Hashable {
     case .epochKey(let u, let e): "\(u.string):\(e)"
     case .writerKey(let u, let w), .approvalKey(let u, let w): "\(u.string):\(w.string)"
     case .mailRefresh(_, let u), .outlookClientState(let u): u.string
-    case .textKeySecret, .readerWordKey: "device"
+    case .textKeySecret, .readerWordKey, .dashboardKey: "device"
     case .flexToken(let connection), .flexQuery(let connection): connection
     }
   }
@@ -67,7 +73,7 @@ public enum SecretItem: Sendable, Hashable {
     "app.hasala.session", "app.hasala.account", "app.hasala.epoch-key", "app.hasala.writer-key",
     "app.hasala.approval-key", "app.hasala.gmail.refresh", "app.hasala.outlook.refresh",
     "app.hasala.outlook.clientstate", "app.hasala.text-key", "app.hasala.reader-key",
-    "app.hasala.flex.token", "app.hasala.flex.query",
+    "app.hasala.flex.token", "app.hasala.flex.query", "app.hasala.dashboard.key",
   ]
 }
 

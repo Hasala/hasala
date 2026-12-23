@@ -95,6 +95,7 @@ struct LiveRootView: View {
     .onChange(of: scenePhase) { _, phase in
       OnScreen.shared.update(phase)
       if phase == .active { boot.foreground() }
+      if phase == .background { boot.background() }
     }
   }
 

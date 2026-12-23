@@ -26,6 +26,8 @@ final class AppModel {
   var cloudSort: (any CloudSortControlling)?
   /// The broker link behind Investments. Nil where there is none, and then the screens offer no broker.
   var brokers: (any BrokerConnecting)?
+  /// The link to the owner's own dashboard. Nil in a build with no dashboard address, which every release is.
+  var dashboard: (any DashboardLinking)?
   @ObservationIgnored let bankTexts: (any BankTextsConnecting)?
   var usesBankTexts: Bool { bankTexts?.usesTexts == true }
   var offersBankTextPaste: Bool { bankTexts?.offersPaste == true }

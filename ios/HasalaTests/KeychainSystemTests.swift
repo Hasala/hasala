@@ -25,6 +25,7 @@ struct KeychainSystemTests {
     .readerWordKey,
     .flexToken(connection: "keychain-system-test"),
     .flexQuery(connection: "keychain-system-test"),
+    .dashboardKey,
   ]
 
   private let store = KeychainSecretStore(accessGroup: AppEnvironment.keychainGroup)

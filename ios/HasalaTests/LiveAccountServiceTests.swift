@@ -18,11 +18,13 @@ struct LiveAccountServiceTests {
   static let email = "maya@example.com"
   static let password = "copper lantern quietly 42"
 
-  static func phone(_ server: MiniHasalad, passkeys: (any PasskeyProvider)? = nil) -> AccountEnvironment {
+  static func phone(
+    _ server: MiniHasalad, passkeys: (any PasskeyProvider)? = nil, accountsDirectory: URL? = nil
+  ) -> AccountEnvironment {
     AccountEnvironment(
       client: AuthClient(transport: server), secrets: Secrets(store: MemorySecretStore(), apiHost: "api.hasala.app"),
       approvalKeys: SoftDAK(), passkeys: passkeys, clock: SystemClock(), random: SystemRandom(),
-      apiBase: "https://api.hasala.app", accountsDirectory: nil)
+      apiBase: "https://api.hasala.app", accountsDirectory: accountsDirectory)
   }
 
   static func faultyPhone(_ server: MiniHasalad) -> (AccountEnvironment, FaultySecrets) {
@@ -498,10 +500,13 @@ struct LiveAccountServiceTests {
   @Test(.timeLimit(.minutes(1)), arguments: [true, false])
   func onlyTheAccountItWasSealedForHasTheDashboardLink(owner: Bool) async throws {
     let server = MiniHasalad(invite: Self.invite)
-    let env = Self.phone(server)
-    let (a, _) = try await Self.signUp(server, env)
+    // On disk, as on an iPhone: the boot opens the account's store with an account service of its own, which
+    // cannot reach a store that lives only in the memory of the one that signed up.
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let env = Self.phone(server, accountsDirectory: dir)
+    _ = try await Self.signUp(server, env)
     let mine = try #require(try env.secrets.binding()).user_id
-    await a.signOut()
     var info = Bundle.main.infoDictionary ?? [:]
     // A host of its own: `DashboardLinkTests` has a link that is on, for a moment, in the same settings.
     info["HasalaDashboardSeal"] = try DashboardSealTests.seal(
@@ -513,8 +518,6 @@ struct LiveAccountServiceTests {
         transport: URLSessionTransport(baseURL: base, clientHeader: "ios/test"), account: env,
         keychain: KeychainSecretStore(accessGroup: nil, api: InMemoryKeychainAPI()), installCheck: .done, secretsInMemory: false,
         hasPasscode: { true }))
-    let account = try #require(boot.session.services.account as? LiveAccountService)
-    #expect(try await account.signInWithPassword(email: Self.email, password: Self.password) == .ready)
     // Not .ready: that would mark the set-up of this simulator's own Hasala as finished.
     boot.session.accountCreated()
     boot.phaseChanged(boot.session.phase)

@@ -34,8 +34,7 @@ final class BootController {
   @ObservationIgnored private var badge: AppIconBadge?
   /// The broker link of the open account. It lives and dies with the runtime.
   @ObservationIgnored private var brokers: LiveBrokerConnector?
-  /// The link to the owner's own dashboard, in a build that has an address for one. It too lives and dies with
-  /// the runtime.
+  /// The link to the owner's own dashboard, which only their account has. It too lives and dies with the runtime.
   @ObservationIgnored private var dashboard: LiveDashboardLink?
   private(set) var generation = 0
   private(set) var setupFacts = OnboardingStep.Facts(hasSession: true, keysReady: true)
@@ -259,7 +258,7 @@ final class BootController {
       let brokers = LiveBrokerConnector(store: rt.store, secrets: env.account.secrets.store, prefs: DevicePrefsStore())
       app.brokers = brokers
       self.brokers = brokers
-      if let address = env.build.dashboardURL, let host = address.host() {
+      if let address = DashboardSeal.open(env.build.dashboardSeal, account: binding.user_id), let host = address.host() {
         let dashboard = LiveDashboardLink(
           host: host, ledger: rt.store, secrets: env.account.secrets.store, prefs: DevicePrefsStore(),
           transport: URLSessionDashboardTransport(address: address))

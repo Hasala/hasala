@@ -5,7 +5,7 @@
   /// The mock dashboard link: it pretends to send, and nothing leaves the app.
   ///
   /// Only the dashboard's own debug screens and tests set it. Every other mock launch has no dashboard, as every
-  /// release has none.
+  /// account but its owner's has none.
   @MainActor
   @Observable
   final class MockDashboardLink: DashboardLinking {

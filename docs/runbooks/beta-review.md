@@ -222,6 +222,16 @@ account cannot connect a mailbox). Do not use the demo account.
   - To try account deletion, delete an account you created with Path B
     (Profile › Delete your account). Please do not delete the demo account:
     other reviewers sign in to it.
+  - One feature is only in the developer's own account, so you will not see
+    it: Profile › Dashboard. When the developer turns it on there, the app
+    sends that account's own sorted transactions over HTTPS to a personal
+    finance dashboard on the developer's own server, which accepts only the
+    developer's devices. No other account has this row or sends anything
+    there, the demo account and new accounts included. The source code and
+    the reasons are public: https://github.com/Hasala/hasala, in
+    docs/decisions/dashboard-export.md. We can send a screen recording of it.
+    (Leave this out only when `HASALA_DASHBOARD_SEAL` in
+    `ios/Config/Shared.xcconfig` is empty.)
 
 ### The test Microsoft account (Outlook)
 

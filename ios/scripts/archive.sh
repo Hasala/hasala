@@ -133,14 +133,13 @@ auth=(
 
 echo "archive: Hasala $MARKETING_VERSION ($BUILD) at $SHA -> $OUT"
 
-# HASALA_DASHBOARD_URL is emptied here, over what Config/Local.xcconfig may say on this Mac: no release has a dashboard.
 if ! xcodebuild archive \
 	-project "$ios/Hasala.xcodeproj" -scheme Hasala -configuration Release \
 	-destination 'generic/platform=iOS' \
 	-archivePath "$OUT/Hasala.xcarchive" \
 	-disableAutomaticPackageResolution \
 	"${auth[@]}" \
-	CURRENT_PROJECT_VERSION="$BUILD" HASALA_GIT_COMMIT="$SHA" HASALA_DASHBOARD_URL="" \
+	CURRENT_PROJECT_VERSION="$BUILD" HASALA_GIT_COMMIT="$SHA" \
 	>"$OUT/archive.log" 2>&1; then
 	echo "archive: xcodebuild archive failed; the signing errors are:" >&2
 	grep -E 'error:|No profiles|No signing|Provisioning|certificate|Automatic signing' "$OUT/archive.log" | sort -u | head -40 >&2 || true

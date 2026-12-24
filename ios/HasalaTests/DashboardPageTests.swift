@@ -3,54 +3,6 @@ import Testing
 
 @testable import Hasala
 
-/// The address of the owner's own dashboard: what a build takes for one, and that this build has none.
-@MainActor
-@Suite("Dashboard address")
-struct DashboardAddressTests {
-  @Test(arguments: [
-    "https://dashboard.example.com", "https://dashboard.example.com/", " https://dashboard.example.com ",
-    "https://dashboard.example.com:8443",
-  ])
-  func anHTTPSHostIsAnAddress(_ value: String) {
-    #expect(BuildInfo.dashboardURL(value)?.host() == "dashboard.example.com")
-  }
-
-  @Test func anythingElseIsNone() {
-    for bad: Any? in [
-      nil, "", "   ", "$(HASALA_DASHBOARD_URL)", "http://dashboard.example.com", "dashboard.example.com", 42,
-      // No host. "https:" is what an xcconfig makes of an address with plain slashes: "//" starts a comment there.
-      "https:", "https://", "https:///",
-      // More than a host.
-      "https://someone@dashboard.example.com", "https://a:b@dashboard.example.com",
-      "https://dashboard.example.com?a=b", "https://dashboard.example.com#top", "https://dashboard.example.com/?",
-      "https://dashboard.example.com/hasala.json", "https://dashboard.example.com/finance/",
-    ] {
-      #expect(BuildInfo.dashboardURL(bad) == nil, "\(String(describing: bad)) is taken for an address")
-    }
-  }
-
-  /// Xcode may drop a key whose setting is empty, so a build without the key has to start as well.
-  @Test func theKeyIsOptional() throws {
-    var info = Bundle.main.infoDictionary ?? [:]
-    info["HasalaDashboardURL"] = nil
-    #expect(try BuildInfo(infoDictionary: info).dashboardURL == nil)
-    info["HasalaDashboardURL"] = "https://dashboard.example.com"
-    #expect(try BuildInfo(infoDictionary: info).dashboardURL?.host() == "dashboard.example.com")
-  }
-
-  /// The settings in the repository give no address. Only a Mac with the git-ignored `Local.xcconfig` may have
-  /// one, for personal builds, and there this proves nothing.
-  @Test(.enabled(if: !DashboardAddressTests.hasLocalSettings, "ios/Config/Local.xcconfig may give this build an address"))
-  func thisBuildHasNone() {
-    #expect((Bundle.main.object(forInfoDictionaryKey: "HasalaDashboardURL") as? String ?? "").isEmpty)
-    #expect(BuildInfo.current.dashboardURL == nil)
-  }
-
-  nonisolated private static let hasLocalSettings = FileManager.default.fileExists(
-    atPath: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-      .appendingPathComponent("Config/Local.xcconfig").path)
-}
-
 /// The dashboard's page over its mock: on, off, and what is left when the dashboard does not answer.
 @MainActor
 @Suite("Dashboard · the row, on, off and a copy left behind", .serialized)
@@ -62,7 +14,7 @@ struct DashboardScreenContractTests {
     return (app, link)
   }
 
-  /// A build with no address says nothing of a dashboard.
+  /// An account with no link sees nothing of a dashboard.
   @Test func profileHasTheRowOnlyWithALink() async throws {
     let app = try HostedApp(scenario: nil, screen: "profile")
     defer { app.close() }

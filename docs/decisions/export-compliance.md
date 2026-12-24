@@ -35,7 +35,9 @@ build.
    standard used as published.
 4. **What the encryption is for.** It keeps the user's own budget, transactions and keys
    private: the phone encrypts data before it reaches Hasala's server, and the server
-   cannot read it. The app's primary function is budgeting. It is not a security product,
+   cannot read it. It also hides one build setting, the address of the owner's own dashboard,
+   from everyone but the owner's account ([dashboard-export.md](dashboard-export.md#the-seal)).
+   The app's primary function is budgeting. It is not a security product,
    a messaging or communications tool, or a storage service for other content.
 5. **Distribution.** TestFlight today, the App Store later, in every territory unless the
    owner restricts it.

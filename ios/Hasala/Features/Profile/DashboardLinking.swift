@@ -3,8 +3,8 @@ import Observation
 
 /// The link to a dashboard its owner runs for themselves. The screens talk to this and nothing else: the
 /// mock pretends to send, and the live one (`LiveDashboardLink`) sends the sorted transactions to one
-/// address, which is fixed when the app is built. A build without that address has no link, and then
-/// `AppModel.dashboard` is nil and no screen mentions one.
+/// address, which is fixed when the app is built and which only its owner's account can open (`DashboardSeal`).
+/// Every other account has no link: `AppModel.dashboard` is nil and no screen mentions one.
 ///
 /// `DashboardExport` (HasalaModels) says what is sent. docs/decisions/dashboard-export.md says why.
 @MainActor

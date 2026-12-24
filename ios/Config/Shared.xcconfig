@@ -41,8 +41,7 @@ HASALA_OUTLOOK_CLIENT_ID = 0cbe5805-2e22-4f55-9785-9d3bdaf7009d
 HASALA_OUTLOOK_REDIRECT_SCHEME = msauth.app.hasala.ios
 HASALA_GIT_COMMIT = unset
 
-// The owner's own dashboard (docs/decisions/dashboard-export.md). Empty here and in every release: archive.sh
-// empties it again and inspect-ipa.sh checks the .ipa. A personal build takes it from Local.xcconfig, which
-// git ignores. The include is optional, and it is last so that its value wins.
-HASALA_DASHBOARD_URL =
-#include? "Local.xcconfig"
+// The address of the owner's own dashboard, sealed: only the app signed in to their account can open it
+// (docs/decisions/dashboard-export.md). ios/tools/dashboard/seal.ts makes it. Never put the address itself here.
+// Empty takes the link out of the next build.
+HASALA_DASHBOARD_SEAL = 7659083d0d84bb7ec6cec783ee1b524c440296386fe0de9428275535c9386f19605d2caabb2a2e0286e52d271915b764474b107e0d01f616102d2e7f5433056a30ddb2fee14a23797221e2ad1eecd07cbd26a74bd6904187f8167284

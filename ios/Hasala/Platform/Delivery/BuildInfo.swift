@@ -12,8 +12,8 @@ nonisolated public struct BuildInfo: Sendable, Equatable {
   public let outlookClientID: String
   public let outlookRedirectScheme: String
   public let assistBaseURL: URL?
-  /// The owner's own dashboard (docs/decisions/dashboard-export.md). Nil in every release build.
-  public let dashboardURL: URL?
+  /// The address of the owner's own dashboard, as only their account can read it (`DashboardSeal`).
+  public let dashboardSeal: String?
 
   public enum Problem: Error, Equatable {
     case missing(String)
@@ -42,20 +42,12 @@ nonisolated public struct BuildInfo: Sendable, Equatable {
     outlookClientID = try string("HasalaOutlookClientID")
     outlookRedirectScheme = try string("HasalaOutlookRedirectScheme")
     assistBaseURL = Self.assistURL(info["HasalaAssistBaseURL"])
-    dashboardURL = Self.dashboardURL(info["HasalaDashboardURL"])
+    dashboardSeal = info["HasalaDashboardSeal"] as? String
   }
 
   public static func assistURL(_ value: Any?) -> URL? {
     guard let raw = (value as? String)?.trimmingCharacters(in: .whitespaces), !raw.isEmpty, !raw.hasPrefix("$("),
       let url = URL(string: raw), url.scheme?.lowercased() == "https", let host = url.host(), !host.isEmpty
-    else { return nil }
-    return url
-  }
-
-  /// An https address that names a host and nothing more: the app adds the path itself. Anything else is no address.
-  public static func dashboardURL(_ value: Any?) -> URL? {
-    guard let url = assistURL(value), url.user() == nil, url.password() == nil, url.query() == nil, url.fragment() == nil,
-      url.path().isEmpty || url.path() == "/"
     else { return nil }
     return url
   }

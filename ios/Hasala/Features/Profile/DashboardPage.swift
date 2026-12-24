@@ -3,7 +3,7 @@ import HasalaModels
 import SwiftUI
 
 /// The link to the owner's own dashboard: what goes there, turning it on, sending now, and turning it off,
-/// which deletes the copy there. It opens only with an `AppModel.dashboard`, which no release has.
+/// which deletes the copy there. It opens only with an `AppModel.dashboard`, which only the owner's account has.
 struct DashboardPage: View {
   let app: AppModel
   let dashboard: any DashboardLinking

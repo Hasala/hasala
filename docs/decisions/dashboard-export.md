@@ -1,10 +1,10 @@
 # Transactions on the owner's own dashboard (decision record)
 
-**Status: decided by the owner (2026-12-23), for personal builds only:** builds the owner makes
-on their own Mac and installs from Xcode. No build that anyone else can install has this. The
-document and the endpoint below are a contract with the dashboard, whose code is in another
-repository. Every example is synthetic, and `dashboard.example.com` stands for the real
-address, which never goes into this repository.
+**Status: decided by the owner (2026-12-24): in every build, for the owner's account only.** On
+2026-12-23 it was for personal builds, which the owner would have made in Xcode. The seal below
+replaces those. The document and the endpoint are a contract with the dashboard, whose code is in
+another repository. Every example is synthetic, and `dashboard.example.com` stands for the real
+address, which goes into this repository only sealed.
 
 ## Why
 
@@ -17,8 +17,9 @@ in Profile: a CSV file, by hand, every time.
 - **The iPhone sends its sorted transactions straight to the dashboard.** Hasala's server
   takes no part in it.
 - **Every send is the whole list,** and replaces the one before.
-- **The dashboard's address is part of the build,** not a setting in the app. A build without
-  an address has no link at all: no row in Profile, no page, no key and no request.
+- **The dashboard's address is part of the build,** not a setting in the app, and it is sealed
+  for the owner's account. Signed in to any other account, the app cannot open it and has no link
+  at all: no row in Profile, no page and no request, and it makes no key.
 - **The dashboard keeps the first key it accepts** and refuses every other. Nobody types or
   copies a secret.
 - **It is off until the owner turns it on** in Profile. Turning it off deletes the copy on the
@@ -43,7 +44,13 @@ longer has, and no id leaves the phone.
 **An address in the build, not in a setting.** A field for it would give every copy of Hasala a
 way to send readable transactions to any server. Someone holding an unlocked iPhone could use
 it, and so could someone who talks its owner into pasting an address. This way the choice is
-made on the Mac that builds the app, and a release has nowhere to send.
+made in this repository, and for everybody else the app has nowhere to send.
+
+**Sealed for one account, not switched on for it.** If the server said which account has the link,
+it could give it to others, and it would have to know about the dashboard. The address or the
+owner's account id in the clear would be public, as this repository is, and anyone who has the app
+can read its Info.plist. The seal needs neither: if the address opens, this is the owner's
+account.
 
 **The first key pairs.** The dashboard lets in only the owner's own devices, and checks that
 before it looks at a key. So the key is not what keeps the figures private: every device that
@@ -115,7 +122,7 @@ names.
 `scripts/hasala-format.js` in the dashboard's repository. It accepts one version and refuses
 any other with 422. It drops a field it does not know without a word, so a new field under
 version 1 would just be lost. Update the dashboard first, so that it reads the old and the new
-version, and then make a new personal build. One synthetic document is a test on both sides:
+version, and then release the app. One synthetic document is a test on both sides:
 the app must write exactly those bytes, and the dashboard must read them. `DashboardCopy` tells
 the owner what is sent before they turn the link on, so it changes with the format.
 
@@ -189,7 +196,8 @@ the same host leaves it on: press **Send now**.
 | The first send | Made just before it. In the Keychain, on this device only, never synced. | Paired with this key |
 | An answer is lost | Kept: the dashboard may be paired with it already | Old or new. The next send puts it right. If it was the first send, the link stays off although a copy may be there: turn it on again. |
 | Turn off | Deleted, once the dashboard says the copy is gone, or that it knows another key (409): then another install's first send has replaced the copy | Deleted, with the pairing. If the dashboard cannot be reached, the link is off all the same, and Hasala says that a copy is left and offers to try again. |
-| Sign out, or delete the Hasala account | Kept, and the link is off | Stays. Turning the link on again uses the same key. |
+| Sign out, or remove this iPhone in Security | Kept, and the link is off | Stays. Turning the link on again uses the same key. |
+| Delete the Hasala account | Kept, and the link is off | Stays. A new account has no link until the address is sealed for it. |
 | Remove this iPhone's data, or delete the app and install it again | Gone | Stays, paired with the old key |
 | The iPhone is lost or replaced | On the old iPhone only | Stays, paired with the old key |
 
@@ -199,115 +207,76 @@ it in, or it could pair again. If the old iPhone is still at hand, turn the link
 first: that takes the pairing away, and no reset is needed. **If the copy has to go, turn the
 link off first:** nothing else in Hasala deletes it.
 
-## Why no release has it
+## The seal
 
-`HASALA_DASHBOARD_URL` is empty in `ios/Config/Shared.xcconfig`. The last line of that file
-reads `ios/Config/Local.xcconfig` if there is one. `.gitignore` names that file, and it exists
-only on the owner's Mac. Info.plist carries the value as `HasalaDashboardURL`, and
-`BuildInfo.dashboardURL` takes only an https address with a host, a port if it needs one, and
-nothing after that. Without one, `AppModel.dashboard` is nil, and the row and the page do not
-exist.
+`HASALA_DASHBOARD_SEAL` in `ios/Config/Shared.xcconfig` is the address, sealed. Info.plist carries
+it as `HasalaDashboardSeal`. When an account opens, `BootController` asks `DashboardSeal` to open
+it with that account's id. If that fails, `AppModel.dashboard` is nil, and the row and the page do
+not exist.
 
-Two guards hold even on a Mac that has a `Local.xcconfig`:
+| Part | What it is |
+| --- | --- |
+| The text | The address, padded with spaces to 64 bytes, so that the length says nothing about the name. An https address with a host, a port if it needs one, and nothing after that. |
+| The key | HKDF-SHA256 of the account's id (`users.id`, 36 characters in lower case), with the salt `hasala.dashboard.seal.v1` and no info. |
+| The seal | AES-256-GCM with no additional data: 12 bytes of nonce, the text, 16 bytes of tag. 184 hex digits in lower case. |
 
-1. `ios/scripts/archive.sh` passes `HASALA_DASHBOARD_URL=""` to `xcodebuild archive`. A setting
-   on the command line wins over every file.
-2. `ios/scripts/inspect-ipa.sh` fails unless `HasalaDashboardURL` is empty or absent in the
-   exported .ipa, and `upload.sh` uploads only an .ipa that passed.
+**What it protects is a host name.** An account's id has 122 random bits, so nobody finds it by
+trying, and no screen of the app shows it. But the server's log has it beside errors and some
+security actions, and the admin commands print it. Never paste either into an issue, a commit or a
+chat with the ids in it. Whoever learns the owner's id can read the address, and that is all: the
+dashboard still lets in only the owner's devices.
 
-`DashboardAddressTests` holds the repository's own settings to no address. It skips that check
-where a `Local.xcconfig` exists. What none of them covers:
+**The server has no switch for it,** but the app has its account's id from the server. One that was
+taken over could give the owner's id to a new account. The row would show there, off, and the
+dashboard would refuse that iPhone.
 
-- **An archive made in Xcode** (Product › Archive). It goes through neither script. Never send
-  one to anybody.
-- **The address can be read in a personal build's Info.plist.** Never give that build away.
-- **No check finds the address in a commit,** because the check would have to name it. Write it
-  in `Local.xcconfig` and nowhere else.
+### Making it
 
-## A personal build
-
-On the owner's Mac, in this order:
-
-1. **Get the newest `main`,** with no changes of your own. Release builds come only from
-   `main`, so this code is never older than the app on the iPhone. Older code can stop its
-   sync ([Older builds](investments.md#older-builds)).
-2. **Ask the server what it takes:** `curl -s https://api.hasala.app/api/v1/meta`.
-   `op_version_ceiling` must not be below `SchemaVersion.author`
-   (`ios/HasalaCore/Sources/HasalaCore/Wire/Op.swift`); if it is, deploy `hasalad` first
-   ([op-version-ceiling.md](op-version-ceiling.md)). `archive.sh` checks this for a release,
-   and Xcode does not.
-3. **Create `ios/Config/Local.xcconfig`.** Before the first time, make the whole clone ignore
-   it. `.gitignore` does so only from this change on: on an older branch, `git add -A` would
-   take the file in, with the address:
+1. **Find the id of the owner's account,** on the host that runs `hasalad`:
 
    ```sh
-   echo /ios/Config/Local.xcconfig >> "$(git rev-parse --git-path info/exclude)"
+   sudo -u hasala-migrate psql --no-psqlrc -h /run/hasala-postgresql -d hasala -U hasala_migrate \
+     -Atc "SELECT id FROM users WHERE email_norm = '<the account's email address, in lower case>'"
    ```
 
-   Then write the file. `//` starts a comment in it, so the slashes are written as `$(SLASH)`:
+2. **Seal the address:** `bun ios/tools/dashboard/seal.ts`. It asks for both, so that neither stays
+   in the shell's history, and prints a line.
+3. **Put the line in `Shared.xcconfig`,** in place of the old one, and commit it. The next build
+   from `main` has the link.
 
-   ```sh
-   {
-     echo 'HASALA_DASHBOARD_URL = https:$(SLASH)$(SLASH)dashboard.example.com'
-     echo "CURRENT_PROJECT_VERSION = $(ios/scripts/build_number.sh "$(date -u +%Y-%m-%dT%H:%M:%SZ)")"
-   } > ios/Config/Local.xcconfig
-   ```
+A new account or a new address needs a new seal. Turn the link off first if the copy has to go: the
+app cannot delete it once the seal opens to another host, or not at all. An empty setting takes the
+link out of the next build.
 
-   The second line gives the app and its widgets a number like a release's. Without it every
-   build made in Xcode has the number 1. After the server has refused an upload, Hasala tries
-   again only in a build with another number (`resumeAfterLatch` in `Sync/SyncEngine.swift`), so
-   its sync could stop for good. And a server that sets `min_ios_build` answers 426 to such a
-   build (`server/internal/api/clientgate.go`), which then shows "Update Hasala".
+`inspect-ipa.sh` fails unless the .ipa carries a seal or nothing, and `DashboardSealTests` holds
+every build to the same. No check finds the plain address in a commit, because the check would have
+to name it. Type it into the tool and nowhere else. An `ios/Config/Local.xcconfig` from a personal
+build still holds it. Nothing reads that file any more, so delete it; git goes on ignoring it.
 
-   Put nothing else in the file. `archive.sh` looks for `MARKETING_VERSION` in every file in
-   `ios/Config` and stops if it finds a second one.
-4. **Make a scheme that runs Release.** In Xcode, duplicate the `Hasala` scheme, clear Shared
-   for the copy, and set the build configuration of its Run action to Release. `Hasala` itself
-   runs Debug with the Maya mock. Do not edit it: it is a file in this repository, and
-   `archive.sh` stops when one has changed. The copy is yours alone, and stays for next time.
-5. **Run it on the iPhone, over the app that is there.** First turn off Automatic Updates for
-   Hasala in the TestFlight app. Otherwise a TestFlight build can take this one's place, even
-   the one that is there now. Do not delete Hasala from the iPhone. The iPhone needs Developer
-   Mode (Settings › Privacy & Security), and Xcode needs an account in the project's team.
-6. **Turn the link on:** Profile › Dashboard › Turn on. The dashboard has to let this iPhone in:
-   open its address in Safari first. The last line of Profile tells the two builds apart: a
-   personal build says `unset` where a TestFlight build names its commit.
+### Turning it on
 
-For every new version, do steps 1, 2 and 5 again, and write the file of step 3 again: it needs
-a new number.
+The dashboard has to let this iPhone in: open its address in Safari first. Then Profile ›
+Dashboard › Turn on.
 
-**What stays.** The ledger, the sign-in, the linked mailboxes, the settings and the Keychain.
-The bundle id (`app.hasala.ios`), the team and the Keychain group are the same, so for iOS this
-is an update, and an update keeps the app's `Library`
-([TN2285](https://developer.apple.com/library/archive/technotes/tn2285/_index.html)), where the
-ledger is. Deleting the app first is not the same: its data goes, and the next install then
-deletes the keys too (`InstallCheck`).
+**Not tried on an iPhone yet.** The tests run in the simulator, against a dashboard that is not
+there.
 
-**What changes.**
+## What Apple is told
 
-- There is one Hasala on the iPhone. The personal build replaces the TestFlight app, and new
-  versions come from the Mac.
-- Its signing profile expires, typically within a year
-  ([TN3125](https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles)).
-  Then the app does not open until it is built again.
-- A Mac that the iPhone trusts can attach a debugger to it and copy its files.
-- Wakes come through Apple's development push service. The app picks it by itself
-  (`APNsEnvironment`), and `hasalad` allows both unless the host says otherwise.
+A reviewer sees neither the row nor the page. The App Review Guidelines, which also hold for
+TestFlight, want every feature described in the notes for the reviewer and within their reach
+(2.3.1). They allow no hidden or undocumented feature, and hiding one is grounds for removing the
+app and closing the developer account (2.5.19). So the review notes say what this is, who has it
+and where its source is, and offer a screen recording instead of access
+([beta-review.md](../runbooks/beta-review.md), section 6). They have to, as long as a seal is in the
+build, and a reviewer can still refuse it. Then empty the setting and make another build. Decide
+again before an App Store release.
 
-**A later TestFlight update takes the link away again, but not the dashboard's copy,** which
-stays and gets older. This iPhone keeps the key and remembers that the link was on, so the next
-personal build carries on. To have the copy deleted, turn the link off before the update. Never
-install a TestFlight build that is older than the personal build: see step 1.
+## Before another account gets it
 
-**Not tried on an iPhone yet.** The steps were checked against the project files and Apple's
-documentation. Two points are open: that iOS takes a build from Xcode over the TestFlight app
-without a question, and that TestFlight leaves it alone with Automatic Updates off.
-
-## Before anyone else gets it
-
-Everything Hasala promises is still true, because nobody else can have a build with this. The
-first build that somebody else can have ends that, so all of this has to change before it goes
-out:
+Everything Hasala promises is still true, because only the owner's account can open the address. A
+seal for somebody else's account ends that, and so does an address that a person enters. All of
+this has to change before a build with either goes out:
 
 1. **This decision.** An address that a person enters needs an answer to the reasons above, and
    so does pairing at first use: their dashboard may be open to more than their own devices.
@@ -336,12 +305,16 @@ out:
    (`keepsDetail`) and the last line of Profile.
 6. **Apple.** Answer App Store Connect's privacy questions again, and check
    `ios/Hasala/PrivacyInfo.xcprivacy` and the list that `inspect-ipa.sh` compares it with.
-7. **The guards.** `archive.sh`, `inspect-ipa.sh` and `DashboardAddressTests` stand in the way
-   of such a build today. Change them on purpose, in the same change as the pages above.
+7. **The seal.** It holds one address for one account, and `inspect-ipa.sh` and
+   `DashboardSealTests` accept nothing else. Change them on purpose, in the same change as the
+   pages above.
 
 ## Known limits
 
-- **One iPhone sends.** Another iPhone on the same account has its own key and gets 409.
+- **One account has it,** the one the address is sealed for. A new one needs a new seal and a new
+  build.
+- **One iPhone sends.** Another iPhone on the same account has the row and its own key, and gets
+  409.
 - **The dashboard shows the last send,** and the page there says when that was. If it cannot be
   reached when Hasala leaves the screen, what was sorted goes out the next time Hasala is
   opened, or with **Send now**.
@@ -362,6 +335,5 @@ out:
 | The link, its state and its failures | `ios/Hasala/Features/Profile/DashboardLinking.swift` |
 | Sending and pairing | `ios/Hasala/Live/Dashboard/` (`LiveDashboardLink`, `DashboardTransport`), started by `BootController`; the key is `SecretItem.dashboardKey` |
 | The page and its words | `ios/Hasala/Features/Profile/DashboardPage.swift` (`DashboardCopy`) |
-| The address | `ios/Config/Shared.xcconfig`, `ios/Hasala/Info.plist`, `BuildInfo.dashboardURL` |
-| The guards | `ios/scripts/archive.sh`, `ios/scripts/inspect-ipa.sh` |
-| Tests | `DashboardExportTests` (HasalaKit), `DashboardLinkTests` and `DashboardAddressTests` (HasalaTests) |
+| The seal | `ios/tools/dashboard/seal.ts` makes it, `ios/Config/Shared.xcconfig` and `ios/Hasala/Info.plist` carry it, `ios/Hasala/Live/Dashboard/DashboardSeal.swift` opens it, `ios/scripts/inspect-ipa.sh` checks it |
+| Tests | `DashboardExportTests` (HasalaKit); `DashboardLinkTests`, `DashboardPageTests`, `DashboardSealTests` and `onlyTheAccountItWasSealedForHasTheDashboardLink` in `LiveAccountServiceTests` (HasalaTests) |

@@ -407,7 +407,10 @@ Applies to: `ios/Config/Shared.xcconfig`, `ios/Config/Debug.xcconfig`.
 
 Nothing in `ios/Config/` is a secret. The team id, the bundle id and the topic name are
 public. The Google iOS OAuth client and the Entra app (personal Microsoft accounts only)
-are public clients: their ids are in each binary and they have no secret. The server must
+are public clients: their ids are in each binary and they have no secret. One setting is
+private, and encrypted for that reason: `HASALA_DASHBOARD_SEAL`, the address of the owner's
+own dashboard, which only their account can open
+([dashboard-export.md](../dashboard-export.md#the-seal)). The server must
 have the same Entra client id in its `[outlook]` group, or the link fails. The value
 `unset` stops the offer of Outlook.
 

@@ -20,6 +20,3 @@ CURRENT_PROJECT_VERSION = 1
 GENERATE_INFOPLIST_FILE = YES
 INFOPLIST_FILE = HasalaWidgets/Info.plist
 INFOPLIST_KEY_CFBundleDisplayName = Hasala
-
-// Only for the build number of a personal build, which has to be the app's (docs/decisions/dashboard-export.md).
-#include? "Local.xcconfig"

@@ -493,6 +493,40 @@ struct LiveAccountServiceTests {
     #expect(layouts.load()?.ids == ["today"])
   }
 
+  /// Every build carries the address of the owner's dashboard, sealed (`DashboardSeal`). The account it was sealed for
+  /// has the link, and with it the row in Profile. Nobody else does.
+  @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+  func onlyTheAccountItWasSealedForHasTheDashboardLink(owner: Bool) async throws {
+    let server = MiniHasalad(invite: Self.invite)
+    let env = Self.phone(server)
+    let (a, _) = try await Self.signUp(server, env)
+    let mine = try #require(try env.secrets.binding()).user_id
+    await a.signOut()
+    var info = Bundle.main.infoDictionary ?? [:]
+    // A host of its own: `DashboardLinkTests` has a link that is on, for a moment, in the same settings.
+    info["HasalaDashboardSeal"] = try DashboardSealTests.seal(
+      "https://sealed.example.com", for: owner ? mine : UUID().uuidString.lowercased())
+    let base = try #require(URL(string: "https://api.hasala.app"))
+    let boot = BootController(
+      env: AppEnvironment(
+        build: try BuildInfo(infoDictionary: info), apiBaseURL: base,
+        transport: URLSessionTransport(baseURL: base, clientHeader: "ios/test"), account: env,
+        keychain: KeychainSecretStore(accessGroup: nil, api: InMemoryKeychainAPI()), installCheck: .done, secretsInMemory: false,
+        hasPasscode: { true }))
+    let account = try #require(boot.session.services.account as? LiveAccountService)
+    #expect(try await account.signInWithPassword(email: Self.email, password: Self.password) == .ready)
+    // Not .ready: that would mark the set-up of this simulator's own Hasala as finished.
+    boot.session.accountCreated()
+    boot.phaseChanged(boot.session.phase)
+    #expect(await boot.openedRuntime() != nil)
+    let app = try #require(boot.app)
+    let expected: String? = owner ? "sealed.example.com" : nil
+    #expect(app.dashboard?.host == expected)
+    #expect(app.dashboard?.link.isOn != true)
+    await boot.closeRuntime()
+    #expect(boot.app == nil)
+  }
+
   @Test func signingInAgainOnABoundIPhoneOpensStraightAway() async throws {
     let server = MiniHasalad(invite: Self.invite)
     let env = Self.phone(server)

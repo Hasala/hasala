@@ -124,7 +124,7 @@ struct SignInScreenContractTests {
     #expect(await app.tap("recover.home", opening: "home.hero.left"))
   }
 
-  /// A phrase pasted into the entry is taken off the pasteboard when the entry closes.
+  /// A phrase pasted into the entry is taken off the pasteboard, and is still off it once the entry closes.
   @Test func leavingTheEntryTakesAPastedPhraseOffThePasteboard() async throws {
     let phrase = JoinFixture.phrase.joined(separator: " ")
     UIPasteboard.general.string = phrase
@@ -140,12 +140,7 @@ struct SignInScreenContractTests {
     app.signup.path.removeLast()
     #expect(await app.wait("recover.start") != nil)
     await app.pause(0.5)
-    // Bug: the entry clears the pasteboard only if its changeCount is what it was at the paste, but
-    // the count moves by 2 each time the phrase field gains or loses focus (seen on the iOS 26
-    // simulator), so by onDisappear it never matches and the 12 words stay on the pasteboard.
-    withKnownIssue("the pasted 12 words stay on the pasteboard after the entry closes") {
-      #expect(!UIPasteboard.general.hasStrings, "the pasted 12 words are still on the pasteboard")
-    }
+    #expect(!UIPasteboard.general.hasStrings, "the pasted 12 words are still on the pasteboard")
   }
 
   /// A relaunch after signing in asks to unlock and makes no new words.

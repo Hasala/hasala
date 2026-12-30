@@ -189,6 +189,19 @@ lane's accounting and watermark, and the old mailbox is scanned again.
 Applies to: `ios/HasalaCore/Sources/HasalaCore/Mailbox/MailboxEngine.swift` (`connect`,
 `replacing`).
 
+## A connect that did not save its state is not resumed
+
+A connect moves the link on the server before it saves the row. If that write fails (or
+the app dies there) on an iPhone whose row says `other_device` and holds no mailbox, the
+row has no address and no window. The next cycle finds the link here. It must not resume
+such a row: it would scan the default 90 days, also for a person who chose "Only new
+email", with no address to compare. The engine sets the row to `unlinked`, and the person
+connects again and is asked again. The token stays, so that a disconnect can still revoke
+the grant. A row that has an address or a window resumes where it was.
+
+Applies to: `ios/HasalaCore/Sources/HasalaCore/Mailbox/MailboxEngine.swift` (`cycleLocked`,
+`neverRead`).
+
 ## An iPhone that lost the link does not revoke the grant or stop Gmail's watch
 
 When another iPhone becomes the holder of the link, or the link is deleted from another

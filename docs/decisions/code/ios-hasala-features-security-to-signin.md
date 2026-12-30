@@ -263,14 +263,14 @@ The entry of the recovery phrase follows spec 04 §6.7.
   keyboard learns a word, the phrase goes into the keyboard's dictionary.
 - "Paste" is the system paste button. iOS then reads the pasteboard one time, on the tap
   of the person, with no prompt.
-- After a pasted phrase is accepted, the code that accepts it empties the pasteboard
-  (`clearPastedPhrase(changeCount:)`), but only if the pasteboard still holds that paste.
-  The app keeps the `changeCount` from the moment of the paste and compares it. An equal
-  count means the same contents. The app reads nothing from the pasteboard for this, and
-  a write does not show the paste prompt of iOS.
+- The entry empties the pasteboard at the moment of the paste, when the words are in the
+  field. It does not wait until the entry closes. The entry once kept the `changeCount` of
+  the paste and compared it on close, but the count also moves when the phrase field gains
+  or loses focus. Thus the two never matched, and the words stayed on the pasteboard. The
+  app reads nothing from the pasteboard for this, and a write does not show the paste
+  prompt of iOS.
 - A typed phrase leaves the pasteboard alone. The app does not empty a pasteboard that
   holds other data of the person.
 
 Applies to: `ios/Hasala/Features/SignIn/PhraseEntry.swift` (`PhraseEntryGrid`,
-`clearPastedPhrase`, `PhrasePasteboard`), `ios/Hasala/Features/SignIn/SignInModel.swift`
-(`pastedPhraseChangeCount`).
+`PhraseEntryState.isPaste`, `PhrasePasteboard`).

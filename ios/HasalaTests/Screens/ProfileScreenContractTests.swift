@@ -115,13 +115,9 @@ struct ProfileScreenContractTests {
     defer { app.close() }
     #expect(await app.tap("bills.details.du", opening: "bills.detail.du"))
     #expect(app.exists("bills.detail.accept"))
-    // Known bug: BillDetailView's price card passes the bill's current amount (already the new
-    // 427.90) as the usual price, so the card reads "from AED 427.90 to AED 427.90. Charged 0
-    // dirhams more than usual". The usual price is du's 389.00, so the change is 38.90.
-    withKnownIssue("the price card compares the new price with itself") {
-      #expect(app.shows("Charged 38.90 more than usual on Mon 5 Oct."),
-              "\(app.automationWords.filter { $0.contains("Charged") })")
-    }
+    // The usual price is du's 389.00, not the bill's current amount (already the new 427.90).
+    #expect(app.shows("Charged 38.90 more than usual on Mon 5 Oct."),
+            "\(app.automationWords.filter { $0.contains("Charged") })")
   }
 
   /// Accounts: net worth, its change, the chart and each account, including net-worth-only ones.

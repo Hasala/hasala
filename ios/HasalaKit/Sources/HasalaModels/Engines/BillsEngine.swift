@@ -172,14 +172,19 @@ public struct BillNoticeCard: Sendable, Hashable, Identifiable {
   public var body: MoneyPhrase
   public var primary: Button
   public var secondary: Button?
+  /// The price before the change, on a price card only. The bill's own amount is already the new one.
+  public var usual: Money?
 
-  public init(id: String, title: String, tone: StatusTone, body: MoneyPhrase, primary: Button, secondary: Button?) {
+  public init(
+    id: String, title: String, tone: StatusTone, body: MoneyPhrase, primary: Button, secondary: Button?, usual: Money? = nil
+  ) {
     self.id = id
     self.title = title
     self.tone = tone
     self.body = body
     self.primary = primary
     self.secondary = secondary
+    self.usual = usual
   }
 
   var isPriceNotice: Bool {
@@ -470,7 +475,7 @@ public enum BillsEngine {
           id: n.id, title: "Price change", tone: .warning,
           body: Self.charged(charged, usual: usual, currency: charged.currency, after: " on \(from.short)"),
           primary: .init(title: "Accept from \(from.dayMonth)", action: .acceptPrice(charged, from: from)),
-          secondary: .init(title: "Not now", action: .dismiss))
+          secondary: .init(title: "Not now", action: .dismiss), usual: usual)
       case .chargedWhilePaused(let charged, let on):
         return BillNoticeCard(
           id: n.id, title: "Charged while paused", tone: .warning,

@@ -124,8 +124,8 @@ struct BillDetailView: View {
   }
 
   @ViewBuilder private func noticeCard(_ n: BillNoticeCard, _ d: BillDetail) -> some View {
-    if case .acceptPrice(let charged, let from) = n.primary.action {
-      priceCard(n, d, charged: charged, from: from)
+    if case .acceptPrice(let charged, let from) = n.primary.action, let usual = n.usual {
+      priceCard(n, d, charged: charged, usual: usual, from: from)
     } else {
       posterCard(n, d)
     }
@@ -144,9 +144,9 @@ struct BillDetailView: View {
       id: "bills.notice.\(n.id)")
   }
 
-  private func priceCard(_ n: BillNoticeCard, _ d: BillDetail, charged: Money, from: LocalDate) -> some View {
+  private func priceCard(_ n: BillNoticeCard, _ d: BillDetail, charged: Money, usual before: Money, from: LocalDate) -> some View {
     let was = Text("to").hType(.subheadline).foregroundStyle(HColor.textSecondary).padding(.horizontal, 2)
-    let usual = MoneyText(d.amount, figure: .small.weight(.semibold), hidden: model.hidden, hiddenGlyphs: 3,
+    let usual = MoneyText(before, figure: .small.weight(.semibold), hidden: model.hidden, hiddenGlyphs: 3,
                           color: HColor.textSecondary)
     let now = MoneyText(charged, figure: .small, hidden: model.hidden, hiddenGlyphs: 3, color: HColor.textPrimary)
     let unit = Text(verbatim: charged.currency).hFigure(.unit).foregroundStyle(HColor.textPrimary)
@@ -159,13 +159,13 @@ struct BillDetailView: View {
             now
           }
         }
-        Text(Self.priceSentence(charged: charged, usual: d.amount, from: from).rendered(hidden: model.hidden))
+        Text(Self.priceSentence(charged: charged, usual: before, from: from).rendered(hidden: model.hidden))
           .hType(.subheadline)
           .foregroundStyle(HColor.textPrimary)
           .fixedSize(horizontal: false, vertical: true)
       }
       .accessibilityElement(children: .ignore)
-      .accessibilityLabel(Self.priceSpoken(n, charged: charged, usual: d.amount, from: from, hidden: model.hidden))
+      .accessibilityLabel(Self.priceSpoken(n, charged: charged, usual: before, from: from, hidden: model.hidden))
       BillCardButtons(
         primary: .init(title: Self.title(n.primary, short: typeSize.isAccessibilitySize), id: Self.primaryID(n)) {
           run(n.primary.action, n, d)

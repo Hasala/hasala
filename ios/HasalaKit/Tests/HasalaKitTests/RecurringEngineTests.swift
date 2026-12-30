@@ -290,6 +290,8 @@ struct RecurringEngineTests {
     #expect(price.body.rendered(hidden: false) == "Charged 38.90 more than usual (389.00) on Mon 5 Oct.")
     #expect(price.primary == .init(title: "Accept from 5 Oct", action: .acceptPrice(.aed(427_90), from: LocalDate(2026, 10, 5))))
     #expect(price.secondary?.action == .dismiss)
+    // The bill's amount is already the new price, so the card carries the one before.
+    #expect(du.amount == .aed(427_90) && price.usual == .aed(389_00))
 
     let i = state.bills.firstIndex { $0.id == "netflix" }!
     state.bills[i].notices = [
@@ -301,6 +303,7 @@ struct RecurringEngineTests {
     #expect(netflix.notices.map(\.title) == ["Charged after you ended it", "Charged while paused", "Changed on two iPhones"])
     #expect(netflix.notices.map(\.primary.action) == [.reactivate, .dismiss, .reapply])
     #expect(netflix.notices.map { $0.secondary?.title } == ["It's fine", nil, "Keep"])
+    #expect(netflix.notices.allSatisfy { $0.usual == nil })
   }
 
   @Test func acceptingAPriceNoticeClearsIt() throws {

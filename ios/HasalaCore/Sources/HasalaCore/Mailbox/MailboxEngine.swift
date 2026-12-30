@@ -897,6 +897,18 @@ public actor MailboxEngine {
           return await finish(&state, report)
         case .holder(isThisDevice: true, let watch):
           readElsewhere = []
+          if Self.neverRead(state) {
+            // Only a connect moves the link here, and it saves the address and the window with it.
+            // A row with neither is a connect that failed after the link moved: there is no window
+            // to resume, and a default one would import mail the person may have declined. The
+            // token stays, as on any unlinked iPhone that holds the link, for the next connect.
+            var c = MailboxCommit()
+            c.clearAll = true
+            c.state = MailboxState()
+            try? await commitForgetting(c)
+            report.phase = .unlinked
+            return report
+          }
           state.phase = resumePhase(state)
           state.haltedOn = nil
           state.haltedDetail = nil
@@ -2151,6 +2163,11 @@ public actor MailboxEngine {
     if state.phase == .scanning || state.phase == .authoringBackfill {
       state.haltedDetail = Self.resumePrefix + state.phase.rawValue
     }
+  }
+
+  /// Whether this row holds no mailbox and no window: nothing was ever read here on this link.
+  static func neverRead(_ state: MailboxState) -> Bool {
+    state.address == nil && state.scanStartedMs == nil && state.readFromMs == nil && state.watermarkMs == nil
   }
 
   func resumePhase(_ state: MailboxState) -> MailboxPhase {

@@ -77,6 +77,34 @@ import Testing
     #expect(try rig.keychain.read() == nil)
   }
 
+  /// The link moved here but the row was not saved: no cycle may read a window nobody chose.
+  @Test(arguments: [Backend.sqlite, .memory])
+  func aConnectWhoseStateIsNotSavedReadsNothingUntilItIsDoneAgain(_ backend: Backend) async throws {
+    let phone = Phone(backend: backend)
+    let rig = phone.rig
+    rig.gmail.add(SyntheticMail.dibCard(id: "past", dateMs: Rig.t0 - 20 * day))
+    // Another iPhone reads the mailbox, and this one never did.
+    await rig.server.setLink(elsewhere)
+    #expect(await phone.engine.disconnect(removing: nil) == .otherDevice)
+
+    await phone.faults.failCommits(1)
+    #expect(await phone.connect(days: 90, pastMail: .skip()) == .failed(.keychain))
+    #expect(await rig.server.link == .holder(isThisDevice: true, watchExpiresAtMs: nil))
+    #expect(await phone.state().phase == .otherDevice)
+
+    let next = await phone.cycle(.launch)
+    #expect(next.phase == .unlinked && next.listed == 0 && next.ops == 0)
+    #expect(await phone.state() == MailboxState())
+    #expect(await phone.cycle(.refresh).listed == 0)
+    #expect(await rig.enqueued().isEmpty)
+
+    #expect(await phone.connect(days: 90, pastMail: .skip()) == .connected(address: SyntheticMail.defaultTo))
+    #expect(await phone.cycle(.launch).completed)
+    let state = await phone.state()
+    #expect(state.address == SyntheticMail.defaultTo && state.readFromMs == Rig.t0 && state.scanStartedMs == nil)
+    #expect(await rig.enqueued().isEmpty)
+  }
+
   @Test func aReconnectInstallsTheNewTokenAndReadsWithIt() async throws {
     let rig = Rig()
     await rig.connectAndActivate()

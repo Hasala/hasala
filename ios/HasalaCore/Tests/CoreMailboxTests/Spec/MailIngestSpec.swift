@@ -193,6 +193,10 @@ struct MailLife: CustomStringConvertible {
       // A revoked grant during the scan, then a reconnect that keeps the window.
       life(eager: false, seeds: [card], [.revokeGrant, .advance(3_600_000), .cycle(.launch, deadline: nil), .advance(day),
         .reconnect(30), .cycle(.launch, deadline: nil)]),
+      // Another iPhone held the link and this one had no mailbox; the connect moves the link
+      // here but its state is not saved. The next cycle must not read a window nobody chose.
+      life(onlyNew: true, seeds: [card], [.disconnect, .takeover, .disconnect, .commitFails, .reconnect(90),
+        .cycle(.launch, deadline: nil), .cycle(.refresh, deadline: nil)]),
     ]
   }
 
@@ -310,6 +314,9 @@ final class MailLifeRun: @unchecked Sendable {
   /// Victims not yet drafted when they died, and no disconnect since (it forgets the mark).
   var diedParsing: Set<String> = []
   var shaped: Set<String> = []
+  /// A connect stopped partway on an iPhone that had lost the link, and the lane has not asked
+  /// who holds the link since: its token waits for that answer.
+  var connectStopped = false
 
   init(_ life: MailLife) {
     self.life = life
@@ -365,15 +372,12 @@ final class MailLifeRun: @unchecked Sendable {
 
   func connect(days: Int? = nil) async throws {
     await project()
-    // KNOWN DIFFERENCE (product bug, reported, not fixed here): a connect whose state
-    // write fails after the server moved the link here returns .failed(.keychain) but
-    // leaves an empty row behind; the next cycle adopts it and reads with no address
-    // (every card to Review, a grant id with no mailbox) over the default 90 days, even
-    // for "only new mail". Store faults are cleared before a connect so lives skip it.
-    for p in phones { await p.faults.calm() }
     let before = await sqlite.state()
     let r = try await both("connect") { await $0.connect(days: days ?? life.days, pastMail: life.onlyNew ? .skip() : .read) }
-    guard case .connected = r else { return }
+    guard case .connected = r else {
+      connectStopped = true
+      return
+    }
     let s = await sqlite.state()
     // Signing in again keeps the window the lane was reading, whatever is asked now.
     if before.phase != .unlinked, before.scanStartedMs != nil || before.readFromMs != nil,
@@ -412,6 +416,7 @@ final class MailLifeRun: @unchecked Sendable {
     let r = try await both("cycle report") { await $0.cycle(trigger, deadlineMs: deadlineMs) }
     let after = await sqlite.state()
     let wmAfter = after.watermarkMs
+    if after.lastHolderCheckAtMs == clockBefore { connectStopped = false }
     // The holder check: a reading lane asks the server who holds the link on a launch or a
     // Try Again, on its first cycle, when the clock went back, or 10 minutes after the last
     // ask, and not otherwise. (A held retire after a failed disconnect asks on its own.)
@@ -595,6 +600,7 @@ final class MailLifeRun: @unchecked Sendable {
     try await noteDeaths()
     let s = try await both("state") { await $0.state() }
     if s.phase == .unlinked { maxRank = -1 }
+    if s.phase != .otherDevice { connectStopped = false }
     // The window the lane says it reads (a connect is checked against the person's choice).
     if let from = s.readFromMs {
       floors.append(from / 1000)
@@ -610,7 +616,7 @@ final class MailLifeRun: @unchecked Sendable {
     }
     _ = try await both("clock") { $0.rig.clock.nowMs() }
     _ = try await both("token") { (try? $0.rig.keychain.read()) ?? "none" }
-    if s.phase == .otherDevice, await sqlite.rig.server.link == .holder(isThisDevice: false, watchExpiresAtMs: nil),
+    if s.phase == .otherDevice, !connectStopped, await sqlite.rig.server.link == .holder(isThisDevice: false, watchExpiresAtMs: nil),
       (try? sqlite.rig.keychain.read()) ?? nil != nil
     {
       throw fail("another iPhone holds the link but this one kept its token")

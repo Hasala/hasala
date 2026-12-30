@@ -87,11 +87,10 @@ struct PhraseEntryState: Equatable {
 
   static let pasteBlockWords = wordCount / 2
 
+  /// Whether this edit put a block of the phrase in at once while the pasteboard held text.
   @MainActor
-  static func pasteChangeCount(before: String, raw: String, on board: PhrasePasteboard = .system) -> Int? {
-    guard PhraseEntryState(raw).words.count - PhraseEntryState(before).words.count >= pasteBlockWords, board.hasStrings()
-    else { return nil }
-    return board.changeCount()
+  static func isPaste(before: String, raw: String, on board: PhrasePasteboard = .system) -> Bool {
+    PhraseEntryState(raw).words.count - PhraseEntryState(before).words.count >= pasteBlockWords && board.hasStrings()
   }
 
   func drawn(masked: Bool) -> [String] {
@@ -115,7 +114,6 @@ struct PhraseEntryGrid: View {
   static func cellID(_ index: Int) -> String { "phraseEntry.cell.\(index)" }
 
   @Binding var text: String
-  @Binding var pastedChangeCount: Int?
   var focused: FocusState<Bool>.Binding
   var edit: Binding<PhraseEdit?> = .constant(nil)
   var identifier = "phraseEntry.field"
@@ -163,10 +161,6 @@ struct PhraseEntryGrid: View {
       focused.wrappedValue = true
       captured = screenIsCaptured()
     }
-    .onDisappear { forgetPaste() }
-    .onChange(of: scenePhase) { _, now in
-      if now != .active { forgetPaste() }
-    }
     .onChange(of: editFocused) { _, now in
       if !now, edit.wrappedValue != nil { commitEdit(refocus: false) }
     }
@@ -188,16 +182,13 @@ struct PhraseEntryGrid: View {
     }
   }
 
-  private func forgetPaste() {
-    clearPastedPhrase(changeCount: pastedChangeCount)
-    pastedChangeCount = nil
-  }
-
   private var field: some View {
     TextField("", text: Binding(get: { text }, set: { new in
       let before = text
       text = PhraseEntryState.normalised(new)
-      if let pasted = PhraseEntryState.pasteChangeCount(before: before, raw: new) { pastedChangeCount = pasted }
+      // Emptied at the paste, not when the entry closes: the field's focus changes move the
+      // pasteboard's changeCount, so a count kept from here would no longer match by then.
+      if PhraseEntryState.isPaste(before: before, raw: new) { PhrasePasteboard.system.empty() }
     }))
     .textContentType(nil)
     .keyboardType(.asciiCapable)
@@ -385,7 +376,7 @@ struct PhraseEntryGrid: View {
 
   private func paste(_ pasted: String) {
     text = PhraseEntryState.normalised(pasted)
-    pastedChangeCount = PhrasePasteboard.system.changeCount()
+    PhrasePasteboard.system.empty()
     focused.wrappedValue = true
   }
 }

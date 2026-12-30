@@ -450,7 +450,7 @@ struct RecoverWordsView: View {
       steps: (1, 3), back: .system
     ) {
       VStack(alignment: .leading, spacing: 12) {
-        PhraseEntryGrid(text: $model.phraseText, pastedChangeCount: $model.pastedPhraseChangeCount, focused: $typing, edit: $edit) {
+        PhraseEntryGrid(text: $model.phraseText, focused: $typing, edit: $edit) {
           submit()
         }
         FailureBanner(failure: model.failure(on: .recoverWords))
@@ -471,8 +471,6 @@ struct RecoverWordsView: View {
   private func submit() {
     Task {
       if await model.submitRecoveryWords() {
-        clearPastedPhrase(changeCount: model.pastedPhraseChangeCount)
-        model.pastedPhraseChangeCount = nil
         onNext()
       }
     }

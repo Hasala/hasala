@@ -33,8 +33,6 @@ final class SignInModel {
   private(set) var verifiedRecoveryKind: SignInMethod?
   private(set) var recovered: SignInMethod?
   private(set) var finishingRecovery = false
-  var pastedPhraseChangeCount: Int?
-  var clearPasteboard: @MainActor (Int?) -> Void = { clearPastedPhrase(changeCount: $0) }
 
   static let approvalWindow: TimeInterval = 600
 
@@ -248,8 +246,6 @@ final class SignInModel {
   }
 
   func forgetRecovery() {
-    clearPasteboard(pastedPhraseChangeCount)
-    pastedPhraseChangeCount = nil
     phraseText = ""
     recoverCode = ""
     recovery = nil

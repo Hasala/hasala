@@ -115,15 +115,15 @@ struct SecurityRecoveryCopyTests {
   @Test func onlyABlockOfThePhraseCountsAsAPaste() {
     let phrase = ["absurd", "avoid", "scissors", "anxiety", "gather", "lottery", "category", "door", "army", "half", "long",
                   "camera"]
-    func recorded(_ before: String, _ raw: String, _ on: PhrasePasteboard) -> Int? {
-      PhraseEntryState.pasteChangeCount(before: before, raw: raw, on: on)
+    func isPaste(_ before: String, _ raw: String, _ on: PhrasePasteboard) -> Bool {
+      PhraseEntryState.isPaste(before: before, raw: raw, on: on)
     }
-    #expect(recorded("", phrase.joined(separator: " "), board()) == 41)
-    #expect(recorded("", phrase.enumerated().map { "\($0 + 1). \($1)" }.joined(separator: "\n"), board()) == 41)
-    #expect(recorded("", phrase.prefix(6).joined(separator: " "), board()) == 41)
-    #expect(recorded("absurd ", "absurd avoid scissors anxiety gather", board()) == nil)
-    #expect(recorded("", "the corner of the street", board()) == nil)
-    #expect(recorded("", phrase.joined(separator: " "), board(strings: false)) == nil)
+    #expect(isPaste("", phrase.joined(separator: " "), board()))
+    #expect(isPaste("", phrase.enumerated().map { "\($0 + 1). \($1)" }.joined(separator: "\n"), board()))
+    #expect(isPaste("", phrase.prefix(6).joined(separator: " "), board()))
+    #expect(!isPaste("absurd ", "absurd avoid scissors anxiety gather", board()))
+    #expect(!isPaste("", "the corner of the street", board()))
+    #expect(!isPaste("", phrase.joined(separator: " "), board(strings: false)))
   }
 
   @Test func aPasteIsEmptiedOnlyWhileThePasteboardStillHoldsIt() {

@@ -21,7 +21,6 @@ final class UnlockModel {
   var path: [Route] = []
   private(set) var stage: Stage = .choosing
   var phraseText = ""
-  var pastedChangeCount: Int?
   var busy = false
   var failure: AuthFailure?
   private(set) var failedOnWords = false
@@ -89,8 +88,6 @@ final class UnlockModel {
       defer { busy = false }
       do {
         try await account.unlockWithPhrase(words)
-        clearPastedPhrase(changeCount: pastedChangeCount)
-        pastedChangeCount = nil
         phraseText = ""
         unlockedWith = .words
         stage = .unlocked
@@ -231,7 +228,7 @@ struct UnlockView: View {
       back: .system
     ) {
       VStack(alignment: .leading, spacing: 12) {
-        PhraseEntryGrid(text: $model.phraseText, pastedChangeCount: $model.pastedChangeCount, focused: $typing, edit: $edit) {
+        PhraseEntryGrid(text: $model.phraseText, focused: $typing, edit: $edit) {
           Task { await model.unlockWithWords() }
         }
         if model.failedOnWords { FailureBanner(failure: model.failure) }

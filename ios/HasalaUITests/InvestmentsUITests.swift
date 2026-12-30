@@ -418,6 +418,8 @@ final class InvestmentsUITests: XCTestCase {
     try audit(app, overSheet: true)
 
     type(app, "investments.connect.query", "0")
+    // With the keyboard up, the docked Connect button covers the token field.
+    putKeyboardAway(app)
     type(app, "investments.connect.token", "made-up-token")
     // The token is never shown back.
     XCTAssertNotEqual(el(app, "investments.connect.token").value as? String, "made-up-token")
